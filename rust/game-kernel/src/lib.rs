@@ -23,6 +23,7 @@ pub mod comms;
 pub mod rng;
 pub mod state;
 pub mod json;
+pub mod missiles;
 pub mod tick;
 pub mod ffi;
 

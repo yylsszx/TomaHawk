@@ -210,6 +210,8 @@ pub struct Missile {
     pub y: f64,
     pub heading: f64,
     pub speed: f64,
+    /// Launch reference speed for the drag model (launch_speed_mps in JS).
+    pub launch_speed_mps: f64,
     pub max_range_m: f64,
     pub flown_m: f64,
     pub altitude_m: f64,
@@ -217,6 +219,13 @@ pub struct Missile {
     pub alive: bool,
     pub medium: Medium,
     pub depth_m: f64,
+    /// Current seeker aimpoint (JS aimX/aimY).
+    pub aim_x: f64,
+    pub aim_y: f64,
+    /// Line-of-sight angle and its rate (proportional-navigation states).
+    pub los_angle: f64,
+    pub los_rate: f64,
+    pub sea_skimming: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]

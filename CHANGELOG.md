@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 ## Unreleased
 
+### Added — The Rust game kernel (full-core rewrite, phase 1)
+
+- **`rust/game-kernel`** — the simulation core rewritten in Rust, compiled to WebAssembly (`src/wasm/game-kernel.wasm`) and loaded by the browser as a real engine. Every unit now carries a **unique micro neural network** (16→20→8 feed-forward, seed+hull+id-derived weights, leaky-ReLU/hard-sigmoid — piecewise-linear so bit-identical reproducibility holds) interconnected through a **comms web**: fleet datalink health from relays (EWR/AEW double the reach), degraded by enemy jamming, feeding the brain as an input. The unit info popover shows each brain's live posture heads (进取/搜索/谨慎/规避) and link health. The JS engine stays authoritative while modules port over; a missing kernel degrades silently to pure-JS.
+- **Missile flight kinematics ported bit-identically** (aimpoint lead solution, proportional-navigation steering, drag and maneuver-bleed energy model, range-clamped travel). `tests/kernel-differential.test.mjs` drives the Rust kernel and the JS reference side-by-side — 5 engagement geometries plus a 60-tick full flight — and asserts **bit-for-bit equality on every output lane**.
+- RNG (`rng.rs`) verified value-for-value against the JS `Rng`; dependency-free JSON reader for the `serializeScenario` save format; the FFI (`gk_alloc/gk_load_state/gk_tick/gk_read_units`) plus a differential-test entry.
+
 ### Added — Mobile touch support and the Rust terrain kernel
 
 - **Touch gestures on the sandbox.** Coarse-pointer (touch) devices now run the sandbox directly instead of the desktop-viewport gate: one-finger pan past a 12 px slop radius (the desktop pan math), a two-finger pinch that zooms around the pinch midpoint (the wheel handler's anchor math), and a 480 ms long-press mirroring the right-button secondary action (exit placement / add-to-selection / box-select drag). A canceled touch drops dangling drag state; `touch-action: none` and `overscroll-behavior: none` keep map gestures owned by the pointer-event layer. Fine-pointer windows below 960×560 still see the gate; desktop mouse behavior is unchanged.
