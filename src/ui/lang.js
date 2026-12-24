@@ -133,6 +133,7 @@ export function translateEventText(rawText) {
     [/^(Blue|Red) side controls the battlespace\. Simulation ended\.$/i, "$1控制战场，推演结束。"],
     [/^Mutual annihilation .* Draw\.$/, "双方单位均已损失，推演以平局结束。"],
     [/^Mutual exhaustion .* Draw\.$/, "双方均已失去有效进攻手段，推演以平局结束。"],
+    [/^Contact lost .* Draw\.$/, "双方失去接触，均未掌握敌方航迹，推演以平局结束。"],
     [/^(.*?) lost an aircraft to (.*?) \((\d+) of (\d+) remaining\)\.$/, "$1 被 $2 击落一架飞机，剩余 $3/$4 架。"],
     [/^(.*?) squadron destroyed .* all (\d+) aircraft downed\.$/, "$1 编队全灭，$2 架飞机均被击落。"],
     [/^(.*?) seduced (.*?) with an RF decoy\.$/, "$1 使用射频诱饵诱偏了 $2。"],

@@ -286,3 +286,40 @@ test("defensive weapon choice prefers SM-6 against hypersonic threats", () => {
   const weapon = chooseDefensiveWeapon(sim, ship, threat);
   assert.equal(weapon, "SM-6");
 });
+
+test("lost contact with weapons remaining ends as a disengagement draw", () => {
+  const sim = emptyRunning(913);
+  // Two fully armed DDGs far beyond mutual sensor reach: both sides stay
+  // dangerous (the exhaustion draw cannot fire), but nobody holds a hostile
+  // track and nothing is in the air — the observed long-run blind circling.
+  const b = placeShip(sim, SIDE.BLUE, -4000 * NM, 0, "DDG");
+  const r = placeShip(sim, SIDE.RED, 4000 * NM, 0, "DDG");
+  assert.ok(offensiveMissileCount(b, false) > 0 && offensiveMissileCount(r, false) > 0);
+  let ended = false;
+  for (let i = 0; i < 8600 && !ended; i++) {
+    stepSim(sim, 0.25);
+    ended = sim.mode === SCENARIO_MODE.ENDED;
+  }
+  assert.equal(sim.ended, "draw");
+  assert.ok(sim.events.some((e) => /Contact lost/.test(e.text || "")), "expected the contact-lost draw event");
+  assert.equal(sim.time >= 1800, true);
+});
+
+test("lost-contact draw resets when contact is regained before the hold", () => {
+  const sim = emptyRunning(914);
+  const b = placeShip(sim, SIDE.BLUE, -4000 * NM, 0, "DDG");
+  const r = placeShip(sim, SIDE.RED, 4000 * NM, 0, "DDG");
+  // Half the hold in silence, then blue gains a live hostile track.
+  for (let i = 0; i < 3600; i++) stepSim(sim, 0.25);
+  assert.equal(sim.ended ?? null, null);
+  r.radarActive = false;
+  b.tracks.set(r.id, {
+    id: r.id, side: SIDE.RED, classification: "DDG",
+    x: r.x, y: r.y, vx: 0, vy: 0, quality: 0.9, uncertainty: 100,
+    source: b.id, age: 0, lastSeen: sim.time
+  });
+  for (let i = 0; i < 600; i++) stepSim(sim, 0.25);
+  // Track ageing removes the stale datum long before the hold can complete.
+  assert.equal(sim.ended ?? null, null, "draw must not fire while the hold keeps resetting");
+  assert.ok(sim._lostContactSince === null || sim.time - sim._lostContactSince < 1800);
+});

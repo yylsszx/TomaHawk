@@ -579,9 +579,11 @@ kbd {
 #scale-rule-fill { display: none; }
 #cursor {
   min-width: 0;
-  color: #2a3036;
+  /* Muted tone (readable on the dark dock): the previous #2a3036 was darker
+     than the panel itself — contrast 1.47:1, effectively invisible. */
+  color: var(--muted);
   font: 550 10px/1 var(--font-mono);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .4);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
 }
 .layer-menu {
   top: auto !important;
@@ -2580,6 +2582,81 @@ kbd {
 
   #map-options label {
     min-height: 44px;
+  }
+
+  /* Transport and small icon controls reach comfortable touch sizing. */
+  #play,
+  .reset-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  #speed {
+    min-height: 28px;
+  }
+
+  .summary-collapse,
+  .icon-control,
+  #context-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1215px) {
+  /* Docked playback bar. The desktop bar is a ~564px centered strip anchored
+     with left: 50% + translateX(-50%); below ~1216px of viewport width it
+     collides with the bottom-left map info row (measured 57px of overlap at
+     1100x700). Park the bar beside the map info row instead and let the speed
+     slider flex (the 380px min-width speed control is what makes the bar
+     wider than narrow viewports). */
+  #bottom-bar {
+    left: 336px;
+    right: auto;
+    transform: none;
+    width: auto;
+    max-width: calc(100vw - 352px);
+  }
+  .speed-control {
+    min-width: 0;
+    flex: 1;
+    grid-template-columns: 52px minmax(0, 1fr);
+    padding: 0 4px;
+  }
+  .speed-control input,
+  #speed {
+    width: 100%;
+  }
+  .time-readout {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Phone layout: the playback bar becomes a full-width dock (the sub-860
+     rules in styles.css predate the touch sandbox and left the bar wider
+     than the screen — the play button rendered off-screen at 390px). */
+  #bottom-bar {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    gap: 8px;
+  }
+
+  /* The map info row stacks above the playback bar instead of sharing the
+     same bottom strip. */
+  .map-hud {
+    bottom: 64px;
+    max-width: calc(100vw - 16px);
+    flex-wrap: wrap;
+  }
+
+  /* The tools drawer moves out of the bottom dock pile to the top-right,
+     below the battle overview and the top actions. */
+  .tools-menu {
+    top: 120px;
+    right: 8px;
+    bottom: auto;
   }
 }
 

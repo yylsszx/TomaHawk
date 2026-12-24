@@ -10,6 +10,14 @@ All notable changes to this repository will be documented in this file.
 - **Rust terrain kernel (`rust/terrain-kernel`).** The terrain geometry queries (`isWaterPoint`, `isLandPoint`, `terrainCollision`/`segmentCrossesLand`/`firstLandCollisionFraction`) are ported to Rust and compiled to WebAssembly (`src/world/wasm/terrain.wasm`, loaded by `src/world/terrain-wasm.js`). The port is bit-identical to the JavaScript implementation — the fallback stays in place and `tests/terrain-wasm.test.mjs` runs both side by side across the full East China Sea dataset. Measured on the blocked-route benchmark: first route plan ~3.8× faster, sustained coastal navigation ~2.3× faster; determinism checks and the complexity score are unchanged. A `rust:build` npm script rebuilds the binary; see `rust/README.md` for the bit-identity contract.
 - `server.mjs` serves `.wasm` with `application/wasm`.
 
+### Fixed — Full playtest review of the sandbox
+
+- **Lost-contact draw.** A battle where both sides still have weapons but nobody holds a hostile track and nothing is in flight ran indefinitely — a long peer run sat 10+ sim-hours in blind mutual circling (a lone surviving SSN vs a scattered fleet) with zero events. The tick now declares the same terminal draw as mutual exhaustion after 1800 s of sustained mutual silence; contact (any live hostile track or offensive weapon in flight) resets the hold. Pure state inspection at the existing 1 s throttle — no RNG, determinism verified.
+- **Phone playback bar was off-screen.** The sub-860px rules predate the touch sandbox (they were dead code behind the viewport gate) and left the ~564px centered bar wider than a phone: at 390px the play button rendered at x = −80 — battle start was impossible by touch. The bar is now a full-width dock with a flexible speed slider, the map info row stacks above it, and the tools drawer moves to the top-right clear of both.
+- **Playback bar collided with the map info row on 861–1240px viewports.** The centered strip overlaps the bottom-left map info row below ~1216px (57 px of overlap measured at 1100×700). The bar now docks beside the map info row and the speed slider flexes to fit.
+- **Touch target sizing.** On coarse pointers the transport buttons, layer rows and small icon controls now meet 44 px touch sizing; the speed slider grows from 16 px to 28 px of hit height.
+- **Cursor coordinate readout was invisible.** `#cursor` used `#2a3036` on the dark dock — contrast 1.47:1, darker than its background. It now uses the muted tone (5.86:1) with a shadow suited to the dark dock.
+
 ## v1.0.0 — 2026-07-28
 
 ### Release summary

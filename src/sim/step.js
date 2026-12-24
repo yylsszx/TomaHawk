@@ -22,6 +22,14 @@ const FORCE_PICTURE_INTERVAL_S = 0.5;
 // scripts/verify-battles.mjs small-naval / large-peer runs).
 // Pure air-to-air fights are NOT a stalemate — AAM magazines still count.
 const STALEMATE_HOLD_S = 90;
+// Lost contact: both sides still dangerous, but nothing offensive is in the
+// air and nobody holds a hostile track — the battle has degraded into blind
+// mutual circling. Long play runs observed 10+ sim-hours in this state (a lone
+// surviving SSN vs a scattered fleet that never regains contact), so the same
+// terminal draw the exhaustion rule reaches is declared after a sustained
+// silence. Tracks expire inside 160 s, so a full hold is a genuine
+// disengagement, not a quiet radar gap.
+const LOST_CONTACT_HOLD_S = 1800;
 
 // Full rebuild of pure lookup structures. Never draws RNG — only the cost of
 // resolving entities by id. Combat maintains these incrementally on launch/
@@ -179,6 +187,7 @@ export function stepSim(sim, dt = 0.25, { allowPaused = false } = {}) {
       sim._stalemateCache = {
         [SIDE.BLUE]: stillDangerous(SIDE.BLUE),
         [SIDE.RED]: stillDangerous(SIDE.RED),
+        contactHeld: anyContactHeld(sim),
       };
     }
     function stillDangerous(side) {
@@ -229,6 +238,39 @@ export function stepSim(sim, dt = 0.25, { allowPaused = false } = {}) {
     } else {
       sim._stalemateSince = null;
     }
+    // Lost-contact draw (see LOST_CONTACT_HOLD_S): both sides dangerous or
+    // not, the exhaustion rule above already owns the WINCHESTER case — here
+    // nothing offensive is in flight and no one holds a hostile track.
+    if (sim._stalemateCache.contactHeld) {
+      sim._lostContactSince = null;
+    } else if (!sim.ended) {
+      sim._lostContactSince = sim._lostContactSince ?? sim.time;
+      if (sim.time - sim._lostContactSince >= LOST_CONTACT_HOLD_S) {
+        sim.ended = "draw";
+        sim.paused = true;
+        sim.mode = SCENARIO_MODE.ENDED;
+        addEvent(sim, "Contact lost — neither side holds a hostile track. Draw.");
+      }
+    }
   }
   return sim;
+}
+
+// True while the fight is still live: offensive weapons are in flight against
+// units, or any alive unit holds a hostile track. Pure state inspection — no
+// RNG, fixed iteration order, so the lost-contact draw stays deterministic.
+function anyContactHeld(sim) {
+  for (const m of sim._aliveMissiles || sim.missiles) {
+    if (!m.alive) continue;
+    // Strike weapons in flight, or AAMs chasing an aircraft (not SAM-vs-missile).
+    if (m.launchRole === "anti_ship") return true;
+    if (m.launchRole === "anti_air" && !String(m.targetId || "").startsWith("M-")) return true;
+  }
+  for (const ship of sim._aliveShips || sim.ships) {
+    if (!ship.alive) continue;
+    for (const track of ship.tracks?.values?.() ?? []) {
+      if (track && track.side !== ship.side) return true;
+    }
+  }
+  return false;
 }
