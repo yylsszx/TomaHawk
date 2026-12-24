@@ -1,0 +1,20 @@
+[package]
+name = "game-kernel"
+version = "1.0.0"
+edition = "2021"
+description = "Full Rust game core for Tomahawk: units, sensors, weapons, per-unit neural networks and the comms web, compiled to WebAssembly. The browser loads this as the simulation engine."
+publish = false
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

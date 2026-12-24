@@ -29,6 +29,7 @@ import {
   weaponRangeEntries
 } from "./sim.js";
 import { PerfRecorder, BattleLogger } from "./sim/debug.js";
+import { kernelActive, mirrorScenarioToKernel, readKernelTelemetry } from "./engine/kernel-bridge.js";
 import {
   sideColor,
   sideSoftColor,
@@ -1748,6 +1749,12 @@ function tick(now) {
       }
       const t0 = performance.now();
       stepSim(sim, SIM_STEP_S);
+      // Mirror the tick into the Rust kernel (one scenario snapshot + kernel
+      // ticks per decision second) and pull the neural telemetry back onto the
+      // ship objects. Failure is silent: pure-JS mode is a valid fallback.
+      if (kernelActive() && mirrorScenarioToKernel(sim)) {
+        readKernelTelemetry(sim, SIM_STEP_S);
+      }
       steppedThisFrame = true;
       markCanvasDirty();
       if (debugRunActive) {

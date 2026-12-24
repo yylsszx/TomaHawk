@@ -2557,6 +2557,42 @@ kbd {
 
 #placement-chip { pointer-events: none; }
 
+/* --- Neural telemetry (Rust game-kernel) ------------------------------------
+   Per-unit posture read-out in the info popover: the micro network's current
+   heads (进取/搜索/谨慎/规避) and the comms-web link health. Hidden entirely
+   when the kernel is not loaded. */
+.nn-telemetry {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  display: grid;
+  gap: 4px;
+}
+.nn-telemetry > small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+.nn-telemetry > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 10px;
+}
+.nn-telemetry i {
+  display: grid;
+  gap: 1px;
+}
+.nn-telemetry i small {
+  color: var(--dim);
+  font-size: 10px;
+}
+.nn-telemetry i em {
+  height: 2px;
+  background: var(--accent, #79c8ff);
+  opacity: .75;
+  display: block;
+}
+
 /* --- Touch (coarse-pointer) sandbox gestures ----------------------------------
    Phones and tablets run the sandbox directly (the gate above only gates
    fine-pointer windows below 960×560). touch-action:none keeps map gestures

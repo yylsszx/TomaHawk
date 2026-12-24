@@ -588,6 +588,22 @@ export function unitInfoPopoverHtml(unit, sim = null) {
   return `<div class="inventory-info-card" style="--unit-accent:${sideColor(unit.side)}">
     <div class="inventory-info-heading"><b>${escapeHtml(title)}</b><small>${unit.alive ? "在线" : "失效"}</small></div>
     <div class="inventory-info-grid">${rows.join("")}</div>
+    ${neuralTelemetryHtml(unit)}
+  </div>`;
+}
+
+// The per-unit neural brain telemetry (rust/game-kernel + engine/kernel-bridge):
+// posture heads the network is currently driving, plus comms-web link health.
+// Hidden when the kernel is not loaded (graceful no-op in pure-JS mode).
+function neuralTelemetryHtml(unit) {
+  const telemetry = unit?._nnTelemetry;
+  if (!telemetry) return "";
+  const heads = telemetry.heads || [];
+  const pct = (v) => Math.round((Number(v) || 0) * 100);
+  const bar = (label, v) => `<i><small>${escapeHtml(label)}</small><em style="width:${pct(v)}%"></em></i>`;
+  return `<div class="nn-telemetry" title="微型神经网络姿态（Rust 内核）">
+    <small>神经态势 · 链路 ${pct(telemetry.commsHealth)}%</small>
+    <div>${bar("进取", heads[0]?.value)}${bar("搜索", heads[1]?.value)}${bar("谨慎", heads[2]?.value)}${bar("规避", heads[5]?.value)}</div>
   </div>`;
 }
 
