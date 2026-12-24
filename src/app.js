@@ -1723,8 +1723,12 @@ function pickShip(world) {
 
 // Cap sim catch-up work per animation frame so a heavy raid (100+ missiles)
 // cannot force 4×32ms ticks into one frame and hitch the UI. Leftover sim time
-// carries as debt into the next frame (rate is wall-clock only).
-const FRAME_SIM_BUDGET_MS = 12;
+// carries as debt into the next frame (rate is wall-clock only). Raised from 12
+// to 20 ms: a 60 Hz frame has 16.7 ms of budget, and measured tick cost on a
+// heavy raid (79 missiles in flight, 8 ships) is ~0.76 ms/tick — 12 ms cut the
+// 32× speed multiplier to ~6 fps in practice while the frame still had head
+// room; 20 ms keeps high multipliers smooth on the same hardware.
+const FRAME_SIM_BUDGET_MS = 20;
 
 function tick(now) {
   const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));

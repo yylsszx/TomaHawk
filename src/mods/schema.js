@@ -80,33 +80,33 @@ const NAVAL_SCHEMA = {
       text("prefixZh", { en: "Chinese unit tag", zh: "中文单位代号" }, { placeholder: "驱逐舰", maxlength: 12 }),
       // Moving airfield: sea units with isAirfield act as carriers (rearm deck).
       { key: "isAirfield", type: "checkbox", label: { en: "Carrier deck (moving airfield)", zh: "航母甲板（移动机场）" } },
-      num("maxParkedSquadrons", { en: "Max parked squadrons", zh: "最大同时停放中队" }, { min: 0, max: 32, step: 1 })
+      num("maxParkedSquadrons", { en: "Max parked squadrons", zh: "最大同时停放中队" }, { min: 0, max: 320, step: 1 })
     ] },
     { title: { en: "Mobility", zh: "机动" }, fields: [
-      num("cruiseSpeedKt", { en: "Cruise speed", zh: "巡航速度" }, { unit: "kt", min: 0, max: 60, step: 0.5 }),
-      num("maxSpeedKt", { en: "Max speed", zh: "最大速度" }, { unit: "kt", min: 0, max: 70, step: 0.5 }),
-      num("accelMps2", { en: "Accel", zh: "加速" }, { unit: "m/s²", min: 0, max: 5, step: 0.01 }),
-      num("decelMps2", { en: "Decel", zh: "减速" }, { unit: "m/s²", min: 0, max: 5, step: 0.01 }),
-      num("turnRateDps", { en: "Turn", zh: "转向" }, { unit: "°/s", min: 0, max: 30, step: 0.1 }),
-      num("turnRateFlankDps", { en: "Flank turn", zh: "高速转向" }, { unit: "°/s", min: 0, max: 30, step: 0.1 })
+      num("cruiseSpeedKt", { en: "Cruise speed", zh: "巡航速度" }, { unit: "kt", min: 0, max: 600, step: 0.5 }),
+      num("maxSpeedKt", { en: "Max speed", zh: "最大速度" }, { unit: "kt", min: 0, max: 700, step: 0.5 }),
+      num("accelMps2", { en: "Accel", zh: "加速" }, { unit: "m/s²", min: 0, max: 50, step: 0.01 }),
+      num("decelMps2", { en: "Decel", zh: "减速" }, { unit: "m/s²", min: 0, max: 50, step: 0.01 }),
+      num("turnRateDps", { en: "Turn", zh: "转向" }, { unit: "°/s", min: 0, max: 300, step: 0.1 }),
+      num("turnRateFlankDps", { en: "Flank turn", zh: "高速转向" }, { unit: "°/s", min: 0, max: 300, step: 0.1 })
     ] },
     { title: { en: "Sensors", zh: "传感器" }, fields: [
-      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 600, step: 1 }),
-      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 30, step: 0.5 })
+      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 6000, step: 1 }),
+      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 300, step: 0.5 })
     ] },
     { title: { en: "Signature", zh: "信号特征" }, fields: [
-      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 50, max: 100000, step: 50 })
+      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 50, max: 1000000, step: 50 })
     ] },
     { title: { en: "Magazine", zh: "弹库" }, fields: [
-      num("vlsCells", { en: "VLS cells", zh: "垂发单元" }, { min: 0, max: 1024, step: 1 })
+      num("vlsCells", { en: "VLS cells", zh: "垂发单元" }, { min: 0, max: 10240, step: 1 })
     ] },
     { title: { en: "Survivability", zh: "生存力" }, fields: [
-      num("damageResist", { en: "Hit points", zh: "耐久" }, { min: 1, max: 50, step: 1 }),
-      num("damageDegrade", { en: "Degrade", zh: "损伤衰减" }, { min: 0, max: 1, step: 0.01 })
+      num("damageResist", { en: "Hit points", zh: "耐久" }, { min: 1, max: 500, step: 1 }),
+      num("damageDegrade", { en: "Degrade", zh: "损伤衰减" }, { min: 0, max: 10, step: 0.01 })
     ] },
     { title: { en: "Defense channels", zh: "防御通道" }, fields: [
-      num("defenseSam", { en: "SAM", zh: "防空导弹" }, { min: 0, max: 32, step: 1 }),
-      num("defenseCiws", { en: "CIWS", zh: "近防" }, { min: 0, max: 16, step: 1 })
+      num("defenseSam", { en: "SAM", zh: "防空导弹" }, { min: 0, max: 320, step: 1 }),
+      num("defenseCiws", { en: "CIWS", zh: "近防" }, { min: 0, max: 160, step: 1 })
     ] },
     { title: { en: "Doctrine", zh: "条令" }, fields: [
       STRIKE_SPECIALIST_FIELD
@@ -129,25 +129,25 @@ const GROUND_SCHEMA = {
       STRIKE_SPECIALIST_FIELD
     ] },
     { title: { en: "Footprint", zh: "占地" }, fields: [
-      num("lengthM", { en: "Length", zh: "长" }, { unit: "m", min: 10, max: 400, step: 1 }),
-      num("beamM", { en: "Width", zh: "宽" }, { unit: "m", min: 10, max: 400, step: 1 })
+      num("lengthM", { en: "Length", zh: "长" }, { unit: "m", min: 10, max: 4000, step: 1 }),
+      num("beamM", { en: "Width", zh: "宽" }, { unit: "m", min: 10, max: 4000, step: 1 })
     ] },
     { title: { en: "Sensors", zh: "传感器" }, fields: [
-      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 600, step: 1 }),
-      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 30, step: 0.5 })
+      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 6000, step: 1 }),
+      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 300, step: 0.5 })
     ] },
     { title: { en: "Signature", zh: "信号特征" }, fields: [
-      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 100, max: 50000, step: 50 })
+      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 100, max: 500000, step: 50 })
     ] },
     { title: { en: "Magazine", zh: "弹库" }, fields: [
-      num("vlsCells", { en: "Cells", zh: "发射单元" }, { min: 0, max: 1024, step: 1 })
+      num("vlsCells", { en: "Cells", zh: "发射单元" }, { min: 0, max: 10240, step: 1 })
     ] },
     { title: { en: "Survivability", zh: "生存力" }, fields: [
-      num("damageResist", { en: "Hit points", zh: "耐久" }, { min: 1, max: 50, step: 1 }),
-      num("damageDegrade", { en: "Degrade", zh: "损伤衰减" }, { min: 0, max: 1, step: 0.01 })
+      num("damageResist", { en: "Hit points", zh: "耐久" }, { min: 1, max: 500, step: 1 }),
+      num("damageDegrade", { en: "Degrade", zh: "损伤衰减" }, { min: 0, max: 10, step: 0.01 })
     ] },
     { title: { en: "Defense channels", zh: "防御通道" }, fields: [
-      num("defenseSam", { en: "SAM", zh: "防空导弹" }, { min: 0, max: 32, step: 1 })
+      num("defenseSam", { en: "SAM", zh: "防空导弹" }, { min: 0, max: 320, step: 1 })
     ] }
   ]
 };
@@ -174,33 +174,33 @@ const AIRCRAFT_SCHEMA = {
     ] },
     { title: { en: "Squadron", zh: "中队" }, fields: [
       // The flight's hit-point pool: each hit downs one aircraft (attrition).
-      num("squadronSize", { en: "Aircraft in flight", zh: "编队飞机数" }, { min: 1, max: 16, step: 1 })
+      num("squadronSize", { en: "Aircraft in flight", zh: "编队飞机数" }, { min: 1, max: 160, step: 1 })
     ] },
     { title: { en: "Mobility", zh: "机动" }, fields: [
-      num("cruiseSpeedKt", { en: "Cruise speed", zh: "巡航速度" }, { unit: "kt", min: 0, max: 1200, step: 5 }),
-      num("maxSpeedKt", { en: "Max speed", zh: "最大速度" }, { unit: "kt", min: 0, max: 1500, step: 5 }),
-      num("accelMps2", { en: "Accel", zh: "加速" }, { unit: "m/s²", min: 0, max: 20, step: 0.1 }),
-      num("decelMps2", { en: "Decel", zh: "减速" }, { unit: "m/s²", min: 0, max: 20, step: 0.1 }),
-      num("turnRateDps", { en: "Turn", zh: "转向" }, { unit: "°/s", min: 0, max: 30, step: 0.1 }),
-      num("turnRateFlankDps", { en: "Flank turn", zh: "高速转向" }, { unit: "°/s", min: 0, max: 30, step: 0.1 })
+      num("cruiseSpeedKt", { en: "Cruise speed", zh: "巡航速度" }, { unit: "kt", min: 0, max: 12000, step: 5 }),
+      num("maxSpeedKt", { en: "Max speed", zh: "最大速度" }, { unit: "kt", min: 0, max: 15000, step: 5 }),
+      num("accelMps2", { en: "Accel", zh: "加速" }, { unit: "m/s²", min: 0, max: 200, step: 0.1 }),
+      num("decelMps2", { en: "Decel", zh: "减速" }, { unit: "m/s²", min: 0, max: 200, step: 0.1 }),
+      num("turnRateDps", { en: "Turn", zh: "转向" }, { unit: "°/s", min: 0, max: 300, step: 0.1 }),
+      num("turnRateFlankDps", { en: "Flank turn", zh: "高速转向" }, { unit: "°/s", min: 0, max: 300, step: 0.1 })
     ] },
     { title: { en: "Sensors", zh: "传感器" }, fields: [
-      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 600, step: 1 }),
-      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 30, step: 0.5 })
+      num("radarRangeNm", { en: "Radar range", zh: "雷达距离" }, { unit: "NM", min: 0, max: 6000, step: 1 }),
+      num("radarIntervalS", { en: "Radar interval", zh: "扫描间隔" }, { unit: "s", min: 0.5, max: 300, step: 0.5 })
     ] },
     { title: { en: "Signature", zh: "信号特征" }, fields: [
-      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 0.05, max: 200, step: 0.05 })
+      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 0.05, max: 2000, step: 0.05 })
     ] },
     { title: { en: "Hardpoints", zh: "挂架" }, fields: [
-      num("vlsCells", { en: "Hardpoints", zh: "挂架数" }, { min: 0, max: 64, step: 1 })
+      num("vlsCells", { en: "Hardpoints", zh: "挂架数" }, { min: 0, max: 640, step: 1 })
     ] },
     { title: { en: "Endurance", zh: "续航" }, fields: [
-      num("enduranceS", { en: "Endurance", zh: "续航时间" }, { unit: "s", min: 30, max: 36000, step: 30 }),
-      num("rearmTimeS", { en: "Rearm time", zh: "补给时间" }, { unit: "s", min: 0, max: 3600, step: 5 })
+      num("enduranceS", { en: "Endurance", zh: "续航时间" }, { unit: "s", min: 30, max: 360000, step: 30 }),
+      num("rearmTimeS", { en: "Rearm time", zh: "补给时间" }, { unit: "s", min: 0, max: 36000, step: 5 })
     ] },
     { title: { en: "Survivability", zh: "生存力" }, fields: [
-      num("damageDegrade", { en: "Speed loss per loss", zh: "每损失减速" }, { min: 0, max: 1, step: 0.01 }),
-      num("flares", { en: "Flares (IR decoys)", zh: "照明弹（红外诱饵）" }, { min: 0, max: 999, step: 1 })
+      num("damageDegrade", { en: "Speed loss per loss", zh: "每损失减速" }, { min: 0, max: 10, step: 0.01 }),
+      num("flares", { en: "Flares (IR decoys)", zh: "照明弹（红外诱饵）" }, { min: 0, max: 9990, step: 1 })
     ] }
   ]
 };
@@ -220,49 +220,49 @@ const AMMO_SCHEMA = {
       // Every munition is 3-4 orders of magnitude smaller than even a stealth
       // fighter, so this is scaled against its own reference point rather than
       // the platform one -- see missileRcsRangeFactor in sensors.js.
-      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 0.005, max: 5, step: 0.005 })
+      num("rcsM2", { en: "Radar cross-section", zh: "雷达散射截面" }, { unit: "m²", min: 0.005, max: 50, step: 0.005 })
     ] },
     { title: { en: "Ranges", zh: "射程" }, fields: [
-      num("rangeNm", { en: "Max range", zh: "最大射程" }, { unit: "NM", min: 0.1, max: 2000, step: 1 }),
-      num("preferredMinRangeNm", { en: "Preferred min", zh: "理想最小射程" }, { unit: "NM", min: 0, max: 2000, step: 0.1 }),
-      num("preferredMaxRangeNm", { en: "Preferred max", zh: "理想最大射程" }, { unit: "NM", min: 0.1, max: 2000, step: 1 }),
-      num("seekerRangeNm", { en: "Seeker range", zh: "导引头距离" }, { unit: "NM", min: 0, max: 200, step: 0.5 })
+      num("rangeNm", { en: "Max range", zh: "最大射程" }, { unit: "NM", min: 0.1, max: 20000, step: 1 }),
+      num("preferredMinRangeNm", { en: "Preferred min", zh: "理想最小射程" }, { unit: "NM", min: 0, max: 20000, step: 0.1 }),
+      num("preferredMaxRangeNm", { en: "Preferred max", zh: "理想最大射程" }, { unit: "NM", min: 0.1, max: 20000, step: 1 }),
+      num("seekerRangeNm", { en: "Seeker range", zh: "导引头距离" }, { unit: "NM", min: 0, max: 2000, step: 0.5 })
     ] },
     { title: { en: "Kinematics", zh: "运动" }, fields: [
-      num("speedMps", { en: "Speed", zh: "速度" }, { unit: "m/s", min: 10, max: 4000, step: 5 }),
-      num("maxTurnRateDps", { en: "Max turn rate", zh: "最大转向率" }, { unit: "°/s", min: 0, max: 90, step: 1 })
+      num("speedMps", { en: "Speed", zh: "速度" }, { unit: "m/s", min: 10, max: 40000, step: 5 }),
+      num("maxTurnRateDps", { en: "Max turn rate", zh: "最大转向率" }, { unit: "°/s", min: 0, max: 900, step: 1 })
     ] },
     { title: { en: "Effect", zh: "效能" }, fields: [
-      num("cellCost", { en: "Cell cost", zh: "占用单元" }, { min: 0.05, max: 8, step: 0.05 }),
+      num("cellCost", { en: "Cell cost", zh: "占用单元" }, { min: 0.05, max: 80, step: 0.05 }),
       num("pk", { en: "Kill probability", zh: "杀伤概率" }, {
-        min: 0, max: 1, step: 0.01,
+        min: 0, max: 10, step: 0.01,
         help: {
           en: "Base per-shot success chance before track, geometry, speed, saturation, and countermeasure modifiers.",
           zh: "单发基础成功率，尚未计入航迹、几何、速度、饱和与对抗修正。"
         }
       }),
-      num("salvo", { en: "Salvo size", zh: "齐射数量" }, { min: 1, max: 16, step: 1 }),
-      num("interceptorsPerThreat", { en: "Interceptors per threat", zh: "每目标拦截数" }, { min: 0, max: 8, step: 1 }),
-      num("nezFraction", { en: "No-escape-zone frac", zh: "不可逃逸区比例" }, { min: 0, max: 1, step: 0.05 }),
-      num("magazineReserveRatio", { en: "Magazine reserve", zh: "弹药保留比例" }, { min: 0, max: 1, step: 0.01 })
+      num("salvo", { en: "Salvo size", zh: "齐射数量" }, { min: 1, max: 160, step: 1 }),
+      num("interceptorsPerThreat", { en: "Interceptors per threat", zh: "每目标拦截数" }, { min: 0, max: 80, step: 1 }),
+      num("nezFraction", { en: "No-escape-zone frac", zh: "不可逃逸区比例" }, { min: 0, max: 10, step: 0.05 }),
+      num("magazineReserveRatio", { en: "Magazine reserve", zh: "弹药保留比例" }, { min: 0, max: 10, step: 0.01 })
     ] },
     { title: { en: "Timing", zh: "时序" }, fields: [
-      num("launchIntervalS", { en: "Launch interval", zh: "发射间隔" }, { unit: "s", min: 0.1, max: 30, step: 0.1 }),
-      num("salvoSpacingS", { en: "Salvo spacing", zh: "齐射间隔" }, { unit: "s", min: 0.1, max: 30, step: 0.1 })
+      num("launchIntervalS", { en: "Launch interval", zh: "发射间隔" }, { unit: "s", min: 0.1, max: 300, step: 0.1 }),
+      num("salvoSpacingS", { en: "Salvo spacing", zh: "齐射间隔" }, { unit: "s", min: 0.1, max: 300, step: 0.1 })
     ] },
     { title: { en: "Behavior", zh: "行为" }, fields: [
       { key: "ringStyle", type: "select", label: { en: "Ring style", zh: "射程圈样式" }, options: RING_OPTIONS },
       { key: "guidance", type: "select", label: { en: "Guidance", zh: "制导" }, options: GUIDANCE_OPTIONS },
       { key: "terminalProfile", type: "select", label: { en: "Flight profile", zh: "飞行剖面" }, options: TERMINAL_PROFILE_OPTIONS },
       num("cruiseAltitudeM", { en: "Cruise altitude", zh: "巡航高度" }, {
-        unit: "m", min: 0, max: 80000, step: 50,
+        unit: "m", min: 0, max: 800000, step: 50,
         help: {
           en: "Mid-course altitude for lofted / hypersonic profiles. Leave 0 for the default sea-skim or SAM loft.",
           zh: "高抛/高超声速剖面的中段高度。0 表示使用默认掠海或防空弹高抛。"
         }
       }),
       num("terminalAltitudeM", { en: "Terminal altitude", zh: "末端高度" }, {
-        unit: "m", min: 0, max: 40000, step: 10,
+        unit: "m", min: 0, max: 400000, step: 10,
         help: {
           en: "Altitude at terminal dive (e.g. hypersonic glide remains high). 0 = default.",
           zh: "末端俯冲高度（如高超声速滑翔保持高空）。0 表示默认。"
