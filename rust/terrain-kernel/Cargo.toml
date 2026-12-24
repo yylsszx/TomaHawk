@@ -1,0 +1,18 @@
+[package]
+name = "terrain-kernel"
+version = "1.0.0"
+edition = "2021"
+description = "Bit-identical Rust/WASM implementation of the Tomahawk terrain geometry kernel (src/world/terrain.js)."
+publish = false
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

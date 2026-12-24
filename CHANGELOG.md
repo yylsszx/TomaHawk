@@ -2,6 +2,14 @@
 
 All notable changes to this repository will be documented in this file.
 
+## Unreleased
+
+### Added — Mobile touch support and the Rust terrain kernel
+
+- **Touch gestures on the sandbox.** Coarse-pointer (touch) devices now run the sandbox directly instead of the desktop-viewport gate: one-finger pan past a 12 px slop radius (the desktop pan math), a two-finger pinch that zooms around the pinch midpoint (the wheel handler's anchor math), and a 480 ms long-press mirroring the right-button secondary action (exit placement / add-to-selection / box-select drag). A canceled touch drops dangling drag state; `touch-action: none` and `overscroll-behavior: none` keep map gestures owned by the pointer-event layer. Fine-pointer windows below 960×560 still see the gate; desktop mouse behavior is unchanged.
+- **Rust terrain kernel (`rust/terrain-kernel`).** The terrain geometry queries (`isWaterPoint`, `isLandPoint`, `terrainCollision`/`segmentCrossesLand`/`firstLandCollisionFraction`) are ported to Rust and compiled to WebAssembly (`src/world/wasm/terrain.wasm`, loaded by `src/world/terrain-wasm.js`). The port is bit-identical to the JavaScript implementation — the fallback stays in place and `tests/terrain-wasm.test.mjs` runs both side by side across the full East China Sea dataset. Measured on the blocked-route benchmark: first route plan ~3.8× faster, sustained coastal navigation ~2.3× faster; determinism checks and the complexity score are unchanged. A `rust:build` npm script rebuilds the binary; see `rust/README.md` for the bit-identity contract.
+- `server.mjs` serves `.wasm` with `application/wasm`.
+
 ## v1.0.0 — 2026-07-28
 
 ### Release summary

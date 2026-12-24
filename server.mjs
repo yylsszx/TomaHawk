@@ -43,7 +43,8 @@ const types = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
-  ".ttf": "font/ttf"
+  ".ttf": "font/ttf",
+  ".wasm": "application/wasm"
 };
 
 createServer(async (req, res) => {

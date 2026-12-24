@@ -10,6 +10,7 @@ import {
   MAP_WIDTH_M,
   projectLonLat
 } from "./map-spec.js";
+import { getTerrainWasm } from "./terrain-wasm.js";
 const landCache = new WeakMap();
 const TERRAIN_GRID_CELL_M = 24 * 1852;
 const WATER_MASK_CELL_M = 0.5 * 1852;
@@ -67,28 +68,43 @@ export function normalizeMapId(id) {
   return tacticalMap(id).id;
 }
 
+// --- Rust/WASM kernel dispatch ---------------------------------------------------
+// When the kernel is available (src/world/wasm/terrain.wasm), the four public
+// geometry entry points below route through it and return bit-identical
+// results to the JavaScript implementations (js* functions, kept verbatim as
+// the fallback and exposed as the differential-test reference in __terrainJs).
+// Empty maps (no land rings) never reach the kernel: their answers are
+// constants the fallback resolves without touching the terrain index.
+const wasmHandles = new WeakMap();
+
+function wasmHandleFor(map) {
+  const kernel = getTerrainWasm();
+  if (!kernel) return null;
+  const rings = map?.landRings;
+  if (!rings || !rings.length) return null;
+  let handle = wasmHandles.get(map);
+  if (handle === undefined) {
+    handle = kernel.buildIndex(rings, map.waterRings ?? [], WATER_SAMPLE_ANGLES);
+    wasmHandles.set(map, handle);
+  }
+  return handle;
+}
+
+function resolveMap(mapOrId) {
+  return typeof mapOrId === "string" ? tacticalMap(mapOrId) : (mapOrId ?? TACTICAL_MAPS.openSea);
+}
+
 export function isLandPoint(point, map = TACTICAL_MAPS.openSea) {
-  const index = terrainIndex(map);
-  // Water rings take priority: a point inside a water ring is never land.
-  if (pointInWaterRing(point, index.waterRingEntries)) return false;
-  return entriesAtPoint(index, point).some((entry) => pointInRing(point, entry));
+  const handle = wasmHandleFor(map);
+  if (handle !== null) return getTerrainWasm().isLand(handle, point.x, point.y);
+  return jsIsLandPoint(point, map);
 }
 
 export function isWaterPoint(point, mapOrId = TACTICAL_MAPS.openSea, clearanceM = 0) {
-  const map = typeof mapOrId === "string" ? tacticalMap(mapOrId) : (mapOrId ?? TACTICAL_MAPS.openSea);
-  const index = terrainIndex(map);
-  if (!index.ringEntries.length) return true;
-  if (waterMaskCellIsClear(index, point, clearanceM)) return true;
-  if (isLandPoint(point, map)) return false;
-  if (!(clearanceM > 0)) return true;
-  for (const angle of WATER_SAMPLE_ANGLES) {
-    const sample = {
-      x: point.x + Math.cos(angle) * clearanceM,
-      y: point.y + Math.sin(angle) * clearanceM
-    };
-    if (isLandPoint(sample, map)) return false;
-  }
-  return true;
+  const map = resolveMap(mapOrId);
+  const handle = wasmHandleFor(map);
+  if (handle !== null) return getTerrainWasm().isWater(handle, point.x, point.y, clearanceM);
+  return jsIsWaterPoint(point, mapOrId, clearanceM);
 }
 
 export function segmentCrossesLand(start, end, mapOrId = TACTICAL_MAPS.openSea, clearanceM = 0) {
@@ -100,6 +116,45 @@ export function firstLandCollisionFraction(start, end, mapOrId = TACTICAL_MAPS.o
 }
 
 export function terrainCollision(start, end, mapOrId = TACTICAL_MAPS.openSea, clearanceM = 0) {
+  const map = resolveMap(mapOrId);
+  const handle = wasmHandleFor(map);
+  if (handle !== null) {
+    // The kernel returns the first-collision fraction, or -1 when the segment
+    // stays in water — exactly the null contract of this function.
+    const fraction = getTerrainWasm().collision(handle, start.x, start.y, end.x, end.y, clearanceM);
+    return fraction < 0 ? null : { fraction };
+  }
+  return jsTerrainCollision(start, end, mapOrId, clearanceM);
+}
+
+// Reference JavaScript implementations: the fallback path and the oracle the
+// differential test compares the kernel against. Bodies are unchanged except
+// that internal calls target each other, not the dispatchers above.
+function jsIsLandPoint(point, map = TACTICAL_MAPS.openSea) {
+  const index = terrainIndex(map);
+  // Water rings take priority: a point inside a water ring is never land.
+  if (pointInWaterRing(point, index.waterRingEntries)) return false;
+  return entriesAtPoint(index, point).some((entry) => pointInRing(point, entry));
+}
+
+function jsIsWaterPoint(point, mapOrId = TACTICAL_MAPS.openSea, clearanceM = 0) {
+  const map = typeof mapOrId === "string" ? tacticalMap(mapOrId) : (mapOrId ?? TACTICAL_MAPS.openSea);
+  const index = terrainIndex(map);
+  if (!index.ringEntries.length) return true;
+  if (waterMaskCellIsClear(index, point, clearanceM)) return true;
+  if (jsIsLandPoint(point, map)) return false;
+  if (!(clearanceM > 0)) return true;
+  for (const angle of WATER_SAMPLE_ANGLES) {
+    const sample = {
+      x: point.x + Math.cos(angle) * clearanceM,
+      y: point.y + Math.sin(angle) * clearanceM
+    };
+    if (jsIsLandPoint(sample, map)) return false;
+  }
+  return true;
+}
+
+function jsTerrainCollision(start, end, mapOrId = TACTICAL_MAPS.openSea, clearanceM = 0) {
   const map = typeof mapOrId === "string" ? tacticalMap(mapOrId) : (mapOrId ?? TACTICAL_MAPS.openSea);
   const index = terrainIndex(map);
   if (!index.ringEntries.length) return null;
@@ -118,7 +173,7 @@ export function terrainCollision(start, end, mapOrId = TACTICAL_MAPS.openSea, cl
         x: start.x + (end.x - start.x) * fraction,
         y: start.y + (end.y - start.y) * fraction
       };
-      if (pointClear(point, clearanceM) && isWaterPoint(point, map, clearanceM)) continue;
+      if (pointClear(point, clearanceM) && jsIsWaterPoint(point, map, clearanceM)) continue;
       shortSegmentBlocked = true;
       break;
     }
@@ -339,3 +394,12 @@ function segmentIntersectionFraction(start, end, edgeStart, edgeEnd) {
   const u = (qpx * ry - qpy * rx) / denominator;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : Infinity;
 }
+
+// Differential-test surface: the reference JavaScript implementations that the
+// Rust/WASM kernel is compared against (tests/terrain-wasm.test.mjs). Not used
+// by the application itself.
+export const __terrainJs = {
+  isLandPoint: jsIsLandPoint,
+  isWaterPoint: jsIsWaterPoint,
+  terrainCollision: jsTerrainCollision
+};
