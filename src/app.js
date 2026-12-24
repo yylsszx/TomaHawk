@@ -1916,6 +1916,187 @@ canvas.addEventListener("pointerup", (event) => {
   markCanvasDirty();
 });
 
+// --- touch gestures (coarse pointers): pan, pinch zoom, long-press -----------
+// These handlers run only for `pointerType === "touch"`; desktop mouse and pen
+// behavior is untouched. One finger pans empty water (the same camera math as
+// the desktop middle/Alt-drag pan), two fingers pinch-zoom around the pinch
+// midpoint (the same anchoring math as the wheel path), and a sustained hold
+// without movement invokes the same secondary action as the right mouse button
+// (exit placement / add-to-selection / box-select drag).
+const touchPointers = new Map();
+const TOUCH_SLOP_PX = 12;
+const TOUCH_LONG_PRESS_MS = 480;
+let touchPanCandidate = null;
+let touchPinch = null;
+let touchLongPress = null;
+
+function touchResetGesture() {
+  touchPanCandidate = null;
+  touchPinch = null;
+  if (touchLongPress) {
+    clearTimeout(touchLongPress);
+    touchLongPress = null;
+  }
+}
+
+function touchCancelDrag() {
+  // A pinch takes over the motion: drop drag state a touch pointer started so
+  // camera control is unambiguous for the rest of the gesture.
+  if (drag && (drag.type === "pan" || drag.type === "box-select" || drag.type === "right-select")) {
+    drag = null;
+    selectionBox = null;
+    markCanvasDirty();
+  }
+}
+
+function touchBeginLongPress(event, world) {
+  touchLongPress = setTimeout(() => {
+    touchLongPress = null;
+    if (touchPointers.size !== 1 || touchPinch) return;
+    // Mirrors the pointerdown right-button branch: exit placement, otherwise
+    // add the picked unit to the selection or start a box-select drag.
+    if (tool === "blue" || tool === "red") {
+      endPlacement();
+      markCanvasDirty();
+      if (navigator.vibrate) navigator.vibrate(20);
+      return;
+    }
+    const ship = pickShip(world);
+    if (ship) {
+      sim.selectedId = ship.id;
+      selectedIds.add(ship.id);
+      drag = { type: "right-select", x: event.clientX, y: event.clientY };
+    } else {
+      selectedIds.clear();
+      sim.selectedId = null;
+      selectionBox = { x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY };
+      drag = { type: "box-select" };
+    }
+    markCanvasDirty();
+    if (navigator.vibrate) navigator.vibrate(20);
+  }, TOUCH_LONG_PRESS_MS);
+}
+
+function touchBeginPinch() {
+  touchResetGesture();
+  touchCancelDrag();
+  const [a, b] = [...touchPointers.values()];
+  const startDist = Math.hypot(a.x - b.x, a.y - b.y);
+  if (!(startDist > 0)) return;
+  const midX = (a.x + b.x) / 2;
+  const midY = (a.y + b.y) / 2;
+  touchPinch = { startDist, startScale: camera.scale, world: screenToWorld(midX, midY) };
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "touch") return;
+  touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
+  if (touchPointers.size === 2) {
+    touchBeginPinch();
+    return;
+  }
+  if (touchPointers.size > 2) return;
+  // First finger: when the primary pointerdown flow left no active drag (an
+  // empty-water tap in select mode, or after a placement tap), the finger
+  // becomes a pan candidate once it moves past the slop radius.
+  touchPanCandidate = drag ? null : {
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    cx: camera.x,
+    cy: camera.y
+  };
+  touchBeginLongPress(event, screenToWorld(event.clientX, event.clientY));
+});
+
+canvas.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "touch") return;
+  const tracked = touchPointers.get(event.pointerId);
+  if (!tracked) return;
+  tracked.x = event.clientX;
+  tracked.y = event.clientY;
+  if (touchLongPress) {
+    const dx = event.clientX - tracked.startX;
+    const dy = event.clientY - tracked.startY;
+    if (dx * dx + dy * dy > TOUCH_SLOP_PX * TOUCH_SLOP_PX) {
+      clearTimeout(touchLongPress);
+      touchLongPress = null;
+    }
+  }
+  if (touchPinch) {
+    if (touchPointers.size < 2) {
+      touchPinch = null;
+    } else {
+      const [a, b] = [...touchPointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      if (touchPinch.startDist > 0 && dist > 0) {
+        camera.scale = Math.max(
+          minimumCameraScale(),
+          Math.min(MAX_CAMERA_SCALE, touchPinch.startScale * dist / touchPinch.startDist)
+        );
+        // Keep the world point under the pinch midpoint fixed — the same
+        // anchor math the wheel handler uses.
+        const after = screenToWorld(midX, midY);
+        camera.x += touchPinch.world.x - after.x;
+        camera.y += touchPinch.world.y - after.y;
+        clampCamera();
+        markCanvasDirty();
+      }
+      return;
+    }
+  }
+  if (touchPanCandidate && touchPanCandidate.pointerId === event.pointerId) {
+    const dx = event.clientX - touchPanCandidate.x;
+    const dy = event.clientY - touchPanCandidate.y;
+    if (dx * dx + dy * dy > TOUCH_SLOP_PX * TOUCH_SLOP_PX) {
+      // Promote to the standard pan drag: the original pointermove handler
+      // above then drives the camera with the exact desktop pan math.
+      drag = {
+        type: "pan",
+        x: touchPanCandidate.x,
+        y: touchPanCandidate.y,
+        cx: touchPanCandidate.cx,
+        cy: touchPanCandidate.cy
+      };
+      touchPanCandidate = null;
+    }
+  }
+});
+
+canvas.addEventListener("pointerup", (event) => {
+  if (event.pointerType !== "touch") return;
+  touchPointers.delete(event.pointerId);
+  touchResetGesture();
+  // A pinch that released one finger leaves a single contact: let it pan.
+  if (touchPointers.size === 1) {
+    const [onlyId] = [...touchPointers.keys()];
+    const only = touchPointers.get(onlyId);
+    touchPanCandidate = {
+      pointerId: onlyId,
+      x: only.x,
+      y: only.y,
+      cx: camera.x,
+      cy: camera.y
+    };
+  }
+});
+
+canvas.addEventListener("pointercancel", (event) => {
+  if (event.pointerType !== "touch") return;
+  touchPointers.delete(event.pointerId);
+  touchResetGesture();
+  // A canceled touch (browser/system interruption) must not leave a dangling
+  // drag behind: drop whatever gesture state a touch pointer had started.
+  if (drag || selectionBox || activeRuler) {
+    drag = null;
+    selectionBox = null;
+    activeRuler = null;
+    markCanvasDirty();
+  }
+});
+
 function setMapTool(nextTool) {
   tool = nextTool === "ruler" ? "ruler" : "select";
   if (tool !== "ruler") {

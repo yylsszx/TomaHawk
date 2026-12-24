@@ -2379,7 +2379,11 @@ kbd {
   .equipment-art img { max-height: 64px; }
 }
 
-@media (max-width: 959px), (max-height: 559px) {
+/* The desktop-viewport gate applies to fine-pointer (mouse/trackpad) windows
+   only. Touch-primary devices (phones, tablets) skip the gate and run the
+   sandbox with the gesture layer in src/app.js: one-finger pan, pinch zoom and
+   long-press secondary action. */
+@media (max-width: 959px) and (pointer: fine), (max-height: 559px) and (pointer: fine) {
   .sandbox-page #app,
   .sandbox-page > .equipment-overlay,
   .sandbox-page > .mods-overlay,
@@ -2550,3 +2554,32 @@ kbd {
 }
 
 #placement-chip { pointer-events: none; }
+
+/* --- Touch (coarse-pointer) sandbox gestures ----------------------------------
+   Phones and tablets run the sandbox directly (the gate above only gates
+   fine-pointer windows below 960×560). touch-action:none keeps map gestures
+   owned by the pointer-event layer in src/app.js instead of the browser's
+   pan/zoom heuristics, and the page disables overscroll rubber-banding so a
+   map gesture cannot scroll or refresh the page. */
+#map { touch-action: none; }
+
+@media (pointer: coarse) {
+  body.sandbox-page {
+    overscroll-behavior: none;
+  }
+
+  /* Larger, thumb-reachable controls on touch targets: playback and layer
+     menus keep the base layout but gain comfortable touch sizing without
+     altering the desktop shell. */
+  #bottom-bar .hud-button,
+  #layers-toggle,
+  .tools-menu button,
+  .tools-menu a {
+    min-height: 44px;
+  }
+
+  #map-options label {
+    min-height: 44px;
+  }
+}
+
