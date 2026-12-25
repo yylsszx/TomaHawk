@@ -18,12 +18,14 @@
     "bench:frontend": "node scripts/bench-frontend.mjs",
     "font:ui": "node scripts/build-ui-font.mjs",
     "rust:build": "cargo build --release --target wasm32-unknown-unknown --manifest-path rust/terrain-kernel/Cargo.toml && cp rust/terrain-kernel/target/wasm32-unknown-unknown/release/terrain_kernel.wasm src/world/wasm/terrain.wasm",
+    "wasm:count": "node scripts/build-count-kernel.mjs",
     "debug:sim": "node --expose-gc scripts/sim-debug.mjs",
     "map:data": "node scripts/build-east-china-sea-map.mjs",
     "screenshot:equipment": "node scripts/screenshot-equipment.mjs",
     "screenshot:docs": "node scripts/screenshot-docs.mjs"
   },
   "devDependencies": {
-    "playwright": "1.62.0"
+    "playwright": "1.62.0",
+    "wabt": "^1.0.39"
   }
 }

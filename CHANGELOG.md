@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 ## Unreleased
 
+### Added — WASM missile saturation count kernel
+
+- **`src/engine/count-kernel.wat` → `src/wasm/count-kernel.wasm`** (239 bytes, built by `npm run wasm:count`): the per-tick missile saturation counts (interceptor concurrency, CIWS terminal-bubble density) are served by a hand-authored WebAssembly module over an incrementally-synced lane buffer, replacing the per-tick `buildMissileGrid` Map/bucket churn. The buffer stays live at the exact mutation points (per-missile refresh at the end of each loop iteration, deaths through the single `deactivateMissile` chokepoint), reproducing the old grid's live-read semantics exactly; queries are zero-sync native scans. **Bit-identity is proven by the whole-sim A/B test** (`tests/kernel-ab.test.mjs`): the same 900-tick dense battle with the WASM path and with the JS grid path produces byte-identical event streams, identical serialized end state and identical RNG draws, plus 30 randomized-layout lane-level differentials. A `TOMAHAWK_NO_COUNT_KERNEL=1` kill switch and the untouched JS grid walk remain as fallbacks.
+- Measured honestly: the JS grid this replaces was already efficient — a clean process-paired A/B on a sustained 12-vs-12 raid shows the WASM path ~6% faster per tick (1.44 vs 1.52 ms median) with the grid's per-tick garbage eliminated. Complexity score 0.90 (linear, unchanged); determinism OK; 316 tests pass.
+- `server.mjs` already serves `.wasm`; `wabt` becomes the second devDependency (build-time only).
+
 ### Added — The Rust game kernel (full-core rewrite, phase 1)
 
 - **`rust/game-kernel`** — the simulation core rewritten in Rust, compiled to WebAssembly (`src/wasm/game-kernel.wasm`) and loaded by the browser as a real engine. Every unit now carries a **unique micro neural network** (16→20→8 feed-forward, seed+hull+id-derived weights, leaky-ReLU/hard-sigmoid — piecewise-linear so bit-identical reproducibility holds) interconnected through a **comms web**: fleet datalink health from relays (EWR/AEW double the reach), degraded by enemy jamming, feeding the brain as an input. The unit info popover shows each brain's live posture heads (进取/搜索/谨慎/规避) and link health. The JS engine stays authoritative while modules port over; a missing kernel degrades silently to pure-JS.

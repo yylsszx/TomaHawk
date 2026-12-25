@@ -19,6 +19,13 @@ import {
 import { isElectromagneticEmitter, reactToAntiRadiationThreat, tryRadarSoftKill } from "./ew.js";
 import { tryAcousticSoftKill } from "./sonar.js";
 import {
+  kernelCountsActive,
+  countHostileMissilesKernel,
+  syncMissileLanesKernel,
+  updateMissileLanesKernel,
+  markMissileDeadKernel
+} from "../engine/kernel-combat.js";
+import {
   forceTrack,
   inSector,
   computeFleetCommand,
@@ -93,9 +100,16 @@ function buildMissileGrid(sim, missiles) {
   }
   return grid;
 }
-// Count live hostile missiles within `radiusM` of (x,y). Scans only the cells
-// overlapping the radius; the count is order-independent (deterministic).
+// Count live hostile missiles within `radiusM` of (x,y). The count is
+// order-independent (deterministic).
+// Kernel path: the WASM count kernel (engine/count-kernel.wat) over the
+// incrementally-synced lane buffer — bit-identical integer counts with no
+// per-tick grid build and no Map/bucket churn. Fallback: the original
+// cell-grid walk over the grid the caller passes (built per tick by
+// buildMissileGrid when the kernel is unavailable).
 function countNearbyHostileMissiles(grid, x, y, radiusM, friendlySide, terminalOnly = false) {
+  const kernelCount = countHostileMissilesKernel(x, y, radiusM, friendlySide, terminalOnly);
+  if (kernelCount !== null) return kernelCount;
   if (!grid) return 0;
   const span = Math.ceil(radiusM / SAT_CELL_M);
   const cx = Math.floor(x / SAT_CELL_M);
@@ -309,6 +323,8 @@ function removeFromArray(list, item) {
 function deactivateMissile(sim, missile) {
   if (!missile.alive) return;
   missile.alive = false;
+  // Lane death hook for the WASM count kernel (no-op when it is inactive).
+  markMissileDeadKernel(missile);
   sim._missilesNeedCompaction = true;
   markContactDead(sim, missile.id);
   if (sim._aliveMissiles && sim._missilesByTarget) {
@@ -1999,7 +2015,12 @@ export function updateMissiles(sim, dt) {
   if (sim._missilesNeedCompaction) compactAliveMissiles(sim);
   // Rebuild the missile saturation grid once per tick (reused by the interceptor
   // and CIWS saturation models below, and by point defense this same tick).
-  const satGrid = buildMissileGrid(sim, sim._aliveMissiles ?? sim.missiles);
+  // When the WASM count kernel is active, the grid build is skipped entirely
+  // and replaced by the lane-buffer sync — the counts are bit-identical and
+  // the grid has no other consumer.
+  const countsOnKernel = kernelCountsActive();
+  if (countsOnKernel) syncMissileLanesKernel(sim._aliveMissiles ?? sim.missiles);
+  const satGrid = countsOnKernel ? null : buildMissileGrid(sim, sim._aliveMissiles ?? sim.missiles);
   for (const missile of sim.missiles) {
     if (!missile.alive) continue;
     const spec = missile._spec ?? MISSILES[missile.missileId];
@@ -2300,6 +2321,11 @@ export function updateMissiles(sim, dt) {
       deactivateMissile(sim, missile);
       addEvent(sim, `${missile.missileId} exhausted fuel and fell into the sea.`, missile.side);
     }
+    // Lane refresh for the WASM count kernel: this missile's position and
+    // terminal state become visible to later missiles' interceptor queries,
+    // exactly as the old grid's live object reads were. (Deaths are handled
+    // at the deactivateMissile chokepoint.)
+    if (countsOnKernel) updateMissileLanesKernel(missile);
   }
   if (sim._missilesNeedCompaction) compactAliveMissiles(sim);
 }

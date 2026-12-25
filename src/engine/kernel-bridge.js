@@ -50,6 +50,12 @@ export function kernelActive() {
   return kernel !== null;
 }
 
+/// Raw kernel handle for sibling services (the combat spatial-count module):
+/// { exports, memory, alloc } or null when no kernel is loaded.
+export function getKernel() {
+  return kernel;
+}
+
 // --- unit telemetry read-out (mirror pass) -----------------------------------
 // Mirrors the JS sim's ships into the kernel each decision second and reads
 // back the neural-network telemetry for display in the unit panel: each
