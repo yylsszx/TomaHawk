@@ -3,6 +3,7 @@ import {
   NM,
   SCENARIO_MODE,
   SIDE,
+  ALL_SIDES,
   SHIP_CLASSES,
   VISUAL_CONFIG,
   aliveAircraftCount,
@@ -241,11 +242,14 @@ let statusDomCache = null;
 let inventoryDomRows = new Map();
 const inventoryValueKeys = new Map();
 
+// Multi-faction: the strip set can change mid-battle (a Green force deploys
+// after the first render). When the cached DOM no longer matches the state's
+// side set, drop the cache so the next frame re-renders the full HTML.
 function cacheStatusDom() {
   const cache = {};
-  for (const side of ["blue", "red"]) {
+  for (const side of ["blue", "red", "green"]) {
     const force = status.querySelector(`.force-summary.${side}`);
-    if (!force) return null;
+    if (!force) continue;
     cache[side] = {};
     for (const field of ["units", "hp", "asuw", "aaw", "intercept", "offense"]) {
       const stat = force.querySelector(`.summary-stat.${field}`);
@@ -258,10 +262,20 @@ function cacheStatusDom() {
   return cache;
 }
 
-function patchBattleStatus(state) {
+function patchBattleStatus(state, counts) {
   if (!statusDomCache) statusDomCache = cacheStatusDom();
   if (!statusDomCache) return;
-  for (const side of ["blue", "red"]) {
+  const cacheSides = new Set(Object.keys(statusDomCache));
+  const stateSides = new Set(Object.keys(state));
+  if (stateSides.size !== cacheSides.size || [...stateSides].some((s) => !cacheSides.has(s))) {
+    // Side set changed (a third faction entered/left): rebuild the strip DOM
+    // on this frame instead of patching.
+    statusDomCache = null;
+    replaceHtmlIfChanged(status, renderBattleStatus(sim, counts));
+    statusDomCache = cacheStatusDom();
+    return;
+  }
+  for (const side of Object.keys(statusDomCache)) {
     for (const field of ["units", "hp", "asuw", "aaw", "intercept", "offense"]) {
       const next = state[side][field];
       const refs = statusDomCache[side][field];
@@ -1356,7 +1370,7 @@ function drawPlacementPreview() {
     domain: item.category === "sea" ? "sea" : item.category,
     symbolId: item.symbolId,
     selected: true,
-    heading: deploySide === SIDE.BLUE ? Math.PI : 0,
+    heading: deploySide === SIDE.BLUE ? Math.PI : deploySide === SIDE.GREEN ? Math.PI / 2 : 0,
     color: sideColor(deploySide),
     scale: 1.18,
     preview: true,
@@ -1587,7 +1601,7 @@ function renderPanels() {
   play.textContent = sim.mode === SCENARIO_MODE.SETUP || sim.paused ? "▶" : "Ⅱ";
   document.querySelector("#speed-value").textContent = `${Number(speed.value)}×`;
   const counts = battleSummaryCounts(sim);
-  const postureKey = [SIDE.BLUE, SIDE.RED].map((side) => {
+  const postureKey = ALL_SIDES.map((side) => {
     const posture = sim.commandState?.get(side);
     return `${posture?.aggression ?? 0.5}:${posture?.advantage ?? 0}`;
   }).join("|");
@@ -1798,7 +1812,7 @@ canvas.addEventListener("wheel", (event) => {
 canvas.addEventListener("pointerdown", (event) => {
   const world = screenToWorld(event.clientX, event.clientY);
   if (event.button === 2) {
-    if (tool === "blue" || tool === "red") {
+    if (tool === "blue" || tool === "red" || tool === "green") {
       endPlacement();
       markCanvasDirty();
       return;
@@ -1821,13 +1835,13 @@ canvas.addEventListener("pointerdown", (event) => {
     drag = { type: "pan", x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y };
     return;
   }
-  if (tool === "blue" || tool === "red") {
+  if (tool === "blue" || tool === "red" || tool === "green") {
     if (!canAddAssets(sim)) return;
     const hull = deployHull || shipClassSelect?.value || "DDG";
     const validity = placementValidity(world, hull);
     setPlacementMessage(validity.reason, validity.valid);
     if (!validity.valid) return;
-    const placed = placeShip(sim, tool === "blue" ? SIDE.BLUE : SIDE.RED, world.x, world.y, hull);
+    const placed = placeShip(sim, tool === "blue" ? SIDE.BLUE : tool === "green" ? SIDE.GREEN : SIDE.RED, world.x, world.y, hull);
     if (!placed) return;
     setPrimarySelection(placed);
     document.querySelector("#empty-state")?.setAttribute("hidden", "");
@@ -1966,7 +1980,7 @@ function touchBeginLongPress(event, world) {
     if (touchPointers.size !== 1 || touchPinch) return;
     // Mirrors the pointerdown right-button branch: exit placement, otherwise
     // add the picked unit to the selection or start a box-select drag.
-    if (tool === "blue" || tool === "red") {
+    if (tool === "blue" || tool === "red" || tool === "green") {
       endPlacement();
       markCanvasDirty();
       if (navigator.vibrate) navigator.vibrate(20);
@@ -2208,6 +2222,7 @@ function renderEquipmentLibrary() {
       <span class="equipment-hover-name" aria-hidden="true"><strong>${escapeHtml(item.zhName)}</strong><small>${escapeHtml(item.designation)}</small></span>
       <button type="button" class="equipment-side-hit equipment-side-blue" data-deploy-side="blue" aria-label="蓝方部署 ${escapeHtml(item.zhName)}"></button>
       <button type="button" class="equipment-side-hit equipment-side-red" data-deploy-side="red" aria-label="红方部署 ${escapeHtml(item.zhName)}"></button>
+      <button type="button" class="equipment-side-hit equipment-side-green" data-deploy-side="green" aria-label="绿方部署 ${escapeHtml(item.zhName)}"></button>
     </div>`).join("");
   equipmentGrid.querySelectorAll(".equipment-art img").forEach((image) => {
     image.addEventListener("error", () => {
@@ -2247,11 +2262,13 @@ function closeEquipmentLibrary() {
 function beginPlacement(hull) {
   deployHull = hull;
   shipClassSelect.value = hull;
-  tool = deploySide === SIDE.BLUE ? "blue" : "red";
+  tool = deploySide === SIDE.BLUE ? "blue" : deploySide === SIDE.GREEN ? "green" : "red";
   const item = unitPresentation(hull, SHIP_CLASSES[hull]);
-  placementName.textContent = `${deploySide === SIDE.BLUE ? "蓝方" : "红方"} · ${item.zhName} ${item.designation}`;
+  const sideZh = deploySide === SIDE.BLUE ? "蓝方" : deploySide === SIDE.GREEN ? "绿方" : "红方";
+  placementName.textContent = `${sideZh} · ${item.zhName} ${item.designation}`;
   placementChip.hidden = false;
   placementChip.classList.toggle("red", deploySide === SIDE.RED);
+  placementChip.classList.toggle("green", deploySide === SIDE.GREEN);
   positionPlacementHud();
   canvas.style.cursor = "crosshair";
   closeEquipmentLibrary();
@@ -2266,7 +2283,7 @@ equipmentOverlay?.addEventListener("click", (event) => {
   if (event.target === equipmentOverlay) closeEquipmentLibrary();
   const side = event.target.closest("[data-deploy-side]")?.dataset.deploySide;
   if (side) {
-    deploySide = side === "red" ? SIDE.RED : SIDE.BLUE;
+    deploySide = side === "red" ? SIDE.RED : side === "green" ? SIDE.GREEN : SIDE.BLUE;
     const hull = event.target.closest("[data-equipment]")?.dataset.equipment;
     if (hull) beginPlacement(hull);
     return;

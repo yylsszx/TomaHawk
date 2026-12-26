@@ -2,7 +2,7 @@
 // and offensive fire planning, missile flight and guidance, hit/intercept
 // resolution, subsystem damage, and the terminal CIWS layer.
 
-import { NM, SIDE, FLEET_ROLE, WEAPON_STATE } from "./constants.js";
+import { NM, SIDE, FLEET_ROLE, WEAPON_STATE, ALL_SIDES } from "./constants.js";
 import { clamp, distance, distance3d, angleTo, wrapAngle, interceptPoint, interceptTime, entityVelocity } from "./math.js";
 import { MISSILES, missileDisplayRole, missileCanTarget, missileHasSurfaceTarget, missileHasAirDefenseTarget } from "./missiles.js";
 import { availableCount, setAvailableCount, defaultLoadout, defaultRoe } from "./ships.js";
@@ -776,7 +776,7 @@ function buildEngagementIndex(sim) {
     defensiveCountsByLauncher: new Map(),
     channelUseByLauncher: new Map(),
     solutionsByTarget: new Map(),
-    bestLocalMissileTracks: new Map([[SIDE.BLUE, new Map()], [SIDE.RED, new Map()]])
+    bestLocalMissileTracks: new Map(ALL_SIDES.map((side) => [side, new Map()]))
   });
   const {
     countsBySide, queuedByTarget, activeTargetsBySide, queuedTargetsByLauncher,
@@ -789,8 +789,9 @@ function buildEngagementIndex(sim) {
   defensiveCountsByLauncher.clear();
   channelUseByLauncher.clear();
   solutionsByTarget.clear();
-  bestLocalMissileTracks.get(SIDE.BLUE).clear();
-  bestLocalMissileTracks.get(SIDE.RED).clear();
+  // Multi-faction: clear every faction's probe map; a side absent from the
+  // battle simply stays empty (get() fallback below handles unknown sides).
+  for (const probeMap of bestLocalMissileTracks.values()) probeMap.clear();
   const increment = (side, targetId, missileId) => {
     let byTarget = countsBySide.get(side);
     if (!byTarget) {
@@ -887,9 +888,9 @@ function buildEngagementIndex(sim) {
   // missiles held). Same winner: highest quality, then freshest lastSeen.
   const liveMissiles = sim._aliveMissiles ?? sim.missiles;
   const sideShips = sim._shipsBySide;
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
+  for (const side of ALL_SIDES) {
     const ships = sideShips?.get(side) ?? sim.ships.filter((s) => s.alive && s.side === side);
-    const byId = bestLocalMissileTracks.get(side);
+    const byId = bestLocalMissileTracks.get(side) ?? bestLocalMissileTracks.set(side, new Map()).get(side);
     for (const missile of liveMissiles) {
       if (!missile.alive || missile.side === side) continue;
       if (missile.medium?.startsWith("underwater") || MISSILES[missile.missileId]?.medium === "underwater") continue;
@@ -1374,7 +1375,7 @@ function planDefensiveFires(sim) {
     ordered: [],
     threats: []
   });
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
+  for (const side of ALL_SIDES) {
     const sideShips = aliveShipsForSide(sim, side);
     // Build shooter list without intermediate filter allocation when possible.
     const defensiveShooters = [];
@@ -1610,7 +1611,7 @@ function ensureDomainTargetSlot(selectedTargets, observedTargets, domain, predic
 }
 
 function planOffensiveFires(sim) {
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
+  for (const side of ALL_SIDES) {
     const ships = aliveShipsForSide(sim, side);
     const posture = sim.commandState?.get(side) ?? {
       aggression: 0.5,

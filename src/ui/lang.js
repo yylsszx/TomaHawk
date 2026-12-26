@@ -97,6 +97,7 @@ export function sideLabel(side) {
   const normalized = String(side ?? "").toUpperCase();
   if (normalized === "BLUE") return t("side.blue");
   if (normalized === "RED") return t("side.red");
+  if (normalized === "GREEN") return "绿方";
   return t("side.sys");
 }
 
@@ -106,6 +107,8 @@ function normalizeChineseEvent(value) {
     .replaceAll("Blue", "蓝方")
     .replaceAll("RED", "红方")
     .replaceAll("Red", "红方")
+    .replaceAll("GREEN", "绿方")
+    .replaceAll("Green", "绿方")
     .replaceAll(" salvo", " 齐射")
     .replaceAll("approx.", "（近似）")
     .replaceAll("approx", "（近似）")
@@ -129,8 +132,8 @@ export function translateEventText(rawText) {
     [/^(.*?) placed\.$/, "$1 已部署。"],
     [/^(.*?) duplicated from (.*?)\.$/, "$1 已复制自 $2。"],
     [/^(.*?) removed from scenario\.$/, "$1 已从推演中移除。"],
-    [/^(Blue|Red) side cleared from scenario\.$/i, "$1已从推演中清除。"],
-    [/^(Blue|Red) side controls the battlespace\. Simulation ended\.$/i, "$1控制战场，推演结束。"],
+    [/^(Blue|Red|Green) side cleared from scenario\.$/i, "$1已从推演中清除。"],
+    [/^(Blue|Red|Green) side controls the battlespace\. Simulation ended\.$/i, "$1控制战场，推演结束。"],
     [/^Mutual annihilation .* Draw\.$/, "双方单位均已损失，推演以平局结束。"],
     [/^Mutual exhaustion .* Draw\.$/, "双方均已失去有效进攻手段，推演以平局结束。"],
     [/^Contact lost .* Draw\.$/, "双方失去接触，均未掌握敌方航迹，推演以平局结束。"],

@@ -2,7 +2,7 @@
 // force-picture fusion, decisions, fire planning, launches, missile flight,
 // and point defense, then resolves win/loss state.
 
-import { SCENARIO_MODE, SIDE } from "./constants.js";
+import { SCENARIO_MODE, SIDE, ALL_SIDES } from "./constants.js";
 import { addEvent } from "./events.js";
 import { canRunScenario } from "./scenario.js";
 import { ageTracks, scanSensors, shareTracks, pruneDeadTracks, markContactDead } from "./sensors.js";
@@ -41,8 +41,8 @@ export function rebuildEntityIndexes(sim) {
   const aliveShips = [];
   const shipById = new Map();
   const shipsBySide = new Map();
-  let blueAlive = 0;
-  let redAlive = 0;
+  const aliveSideCount = {};
+  for (const side of ALL_SIDES) aliveSideCount[side] = 0;
   for (const ship of sim.ships) {
     shipById.set(ship.id, ship);
     if (!ship.alive) continue;
@@ -53,8 +53,7 @@ export function rebuildEntityIndexes(sim) {
       shipsBySide.set(ship.side, bucket);
     }
     bucket.push(ship);
-    if (ship.side === SIDE.BLUE) blueAlive++;
-    else if (ship.side === SIDE.RED) redAlive++;
+    aliveSideCount[ship.side] = (aliveSideCount[ship.side] ?? 0) + 1;
   }
   const aliveMissiles = [];
   const missileById = new Map();
@@ -76,7 +75,7 @@ export function rebuildEntityIndexes(sim) {
   sim._missileById = missileById;
   sim._missilesByTarget = missilesByTarget;
   sim._shipsBySide = shipsBySide;
-  sim._aliveSideCount = { [SIDE.BLUE]: blueAlive, [SIDE.RED]: redAlive };
+  sim._aliveSideCount = aliveSideCount;
   sim._entityIndexesDirty = false;
 }
 
@@ -142,7 +141,7 @@ export function stepSim(sim, dt = 0.25, { allowPaused = false } = {}) {
   let aliveSideCount = 0;
   let soleSide = null;
   if (sim._aliveSideCount && !sim._entityIndexesDirty) {
-    for (const side of [SIDE.BLUE, SIDE.RED]) {
+    for (const side of ALL_SIDES) {
       if ((sim._aliveSideCount[side] || 0) > 0) {
         aliveSideCount++;
         soleSide = side;
@@ -192,9 +191,15 @@ export function stepSim(sim, dt = 0.25, { allowPaused = false } = {}) {
     }
     function stillDangerous(side) {
       const friendlies = sim._shipsBySide?.get(side) ?? [];
-      const enemy = side === SIDE.BLUE ? SIDE.RED : SIDE.BLUE;
-      const hostileDomains = new Set((sim._shipsBySide?.get(enemy) ?? [])
-        .filter(unit => unit.alive).map(unit => unit.domain));
+      // Multi-faction: hostile domains are the union over EVERY other side
+      // alive (a third faction fights both neighbours at once).
+      const hostileDomains = new Set();
+      for (const enemy of ALL_SIDES) {
+        if (enemy === side) continue;
+        for (const unit of sim._shipsBySide?.get(enemy) ?? []) {
+          if (unit.alive) hostileDomains.add(unit.domain);
+        }
+      }
       const bases = friendlies.filter(unit => unit.alive && unit.isAirfield);
       const canAttack = (ship, loadout) => Object.entries(loadout ?? {}).some(([id, count]) => {
         const weapon = MISSILES[id];

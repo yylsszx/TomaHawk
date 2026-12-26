@@ -1,7 +1,7 @@
 // Per-unit motion: kinematic integration (turn/accel limits, station-keeping,
 // retreat) and the per-ship movement decision derived from tracks and threats.
 
-import { NM, KNOT, SHIP_SPEED_MULTIPLIER, SIDE, SCENARIO_MODE } from "./constants.js";
+import { NM, KNOT, SHIP_SPEED_MULTIPLIER, SIDE, SCENARIO_MODE, SIDE_BEARING, SIDE_RETREAT_BEARING } from "./constants.js";
 import { clamp, distance, angleTo, wrapAngle } from "./math.js";
 import { offensiveMissileCount } from "./ships.js";
 import { firstLandCollisionFraction, isWaterPoint, segmentCrossesLand, terrainCollision } from "../world/terrain.js";
@@ -370,7 +370,7 @@ export function decideShip(sim, ship) {
     return;
   }
   if (offensiveMissileCount(ship, false) <= 0) {
-    const fallback = ship.side === SIDE.BLUE ? Math.PI : 0;
+    const fallback = SIDE_RETREAT_BEARING[ship.side] ?? Math.PI;
     const retreatBearing = nearestEnemy ? angleTo(nearestEnemy, ship) : fallback;
     setShipWaypoint(ship, {
       x: ship.x + Math.cos(retreatBearing) * 45 * NM,
@@ -401,7 +401,7 @@ export function decideShip(sim, ship) {
       // patrolling with zero contacts wandered aimlessly rather than
       // searching in roughly the right direction.
       const axis = sim.fleetCommand?.get(ship.side)?.axis;
-      const bearing = Number.isFinite(axis) ? axis : (ship.side === SIDE.BLUE ? 0 : Math.PI);
+      const bearing = Number.isFinite(axis) ? axis : (SIDE_BEARING[ship.side] ?? 0);
       setShipWaypoint(ship, { x: ship.x + Math.cos(bearing) * 9 * NM, y: ship.y + Math.sin(bearing) * 9 * NM });
     }
     return;

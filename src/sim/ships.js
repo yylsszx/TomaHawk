@@ -336,7 +336,7 @@ export function makeShip(side, x, y, hull = "DDG", seq = nextId++) {
     } : {}),
     // Snapshot the spawned magazine so an airfield can refill it on rearm.
     baseLoadoutSnapshot: { ...loadout },
-    heading: side === SIDE.BLUE ? Math.PI : 0, speed: 0,
+    heading: side === SIDE.BLUE ? Math.PI : side === SIDE.GREEN ? Math.PI / 2 : 0, speed: 0,
     cruiseSpeed: cruise, desiredSpeed: cruise,
     maxSpeed: cls.maxSpeedKt * KNOT * SHIP_SPEED_MULTIPLIER,
     accel: cls.accelMps2 * SHIP_SPEED_MULTIPLIER, decel: cls.decelMps2 * SHIP_SPEED_MULTIPLIER,

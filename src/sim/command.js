@@ -3,7 +3,7 @@
 // the per-side command posture (OTC/AAWC roles, AAW sectors, aggressiveness,
 // strike mode, target breadth, raid depth).
 
-import { SIDE, FLEET_ROLE, NM } from "./constants.js";
+import { SIDE, FLEET_ROLE, NM, ALL_SIDES, SIDE_BEARING } from "./constants.js";
 import { clamp, wrapAngle } from "./math.js";
 import { defaultLoadout, vlsCapacity, offensiveMissileCount } from "./ships.js";
 import { currentTrack } from "./sensors.js";
@@ -86,12 +86,13 @@ function finalizeFusedTrack(track) {
 export function buildForcePicture(sim, { dirtyOnly = false } = {}) {
   const dirtyIds = sim._dirtyTrackIds;
   const incremental = dirtyOnly && sim.forcePicture && dirtyIds?.size;
-  const picture = incremental
+  // Multi-faction: a picture bucket per faction (Green arrives with the third
+    // side; restore keeps any side it serialized).
+    const picture = incremental
     ? sim.forcePicture
-    : new Map([[SIDE.BLUE, new Map()], [SIDE.RED, new Map()]]);
+    : new Map(ALL_SIDES.map((side) => [side, new Map()]));
   if (picture.size === 0) {
-    picture.set(SIDE.BLUE, new Map());
-    picture.set(SIDE.RED, new Map());
+    for (const side of ALL_SIDES) picture.set(side, new Map());
   }
   if (incremental) {
     for (const fused of picture.values()) {
@@ -220,14 +221,12 @@ const STRATEGIC_ESTIMATE_ERROR_RAD = (35 * Math.PI) / 180;
 export function strategicBearingEstimate(sim, side, from) {
   sim._strategicEstimate ||= new Map();
   const cur = sim._strategicEstimate.get(side);
-  const enemySide = side === SIDE.BLUE ? SIDE.RED : SIDE.BLUE;
-  const indexedEnemy = !sim._entityIndexesDirty ? sim._shipsBySide?.get(enemySide) : null;
-  const enemyPresent = indexedEnemy
-    ? indexedEnemy.length > 0
-    : sim.ships.some((ship) => ship.alive && ship.side !== side);
+  // Multi-faction: any other side alive counts (shipsBySide buckets cover
+  // every side present, including a third faction).
+  const enemyPresent = sim.ships.some((ship) => ship.alive && ship.side !== side);
   if (cur && enemyPresent && sim.time < cur.refreshAt) return cur.bearing;
   const centroid = enemyFleetCentroid(sim, side);
-  if (!centroid) return side === SIDE.BLUE ? 0 : Math.PI;
+  if (!centroid) return SIDE_BEARING[side] ?? Math.PI;
   const trueBearing = Math.atan2(centroid.y - from.y, centroid.x - from.x);
   const error = sim.rng.range(-STRATEGIC_ESTIMATE_ERROR_RAD, STRATEGIC_ESTIMATE_ERROR_RAD);
   const bearing = wrapAngle(trueBearing + error);
@@ -487,7 +486,7 @@ export function computeFleetCommand(sim) {
     const sectorShips = surfaceOrdered;
     for (const ship of ships) {
       if (ship.domain === "air" || ship.domain === "subsurface") {
-        ship.sectorCenter = side === SIDE.BLUE ? 0 : Math.PI;
+        ship.sectorCenter = SIDE_BEARING[side] ?? Math.PI;
         ship.sectorHalfWidth = Math.PI;
         ship.station = null;
       }

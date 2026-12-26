@@ -27,7 +27,7 @@
 //     this tick's).
 // Queries then need zero sync work: a pure scan of the live lanes.
 //
-// Side codes: Blue = 0, Red = 1.
+// Side codes: Blue = 0, Red = 1, Green = 2 (third faction).
 
 let service = null;
 let disabled = false;
@@ -35,6 +35,7 @@ let view = null; // Float64Array over the module's memory, created once
 const slotOf = new WeakMap(); // missile object -> this tick's lane slot
 let liveCount = 0;
 const LANES_CAPACITY = (64 * 65536) / 8; // 64 pages of f64 lanes
+const SIDE_CODES = { Blue: 0, Red: 1, Green: 2 };
 
 async function loadCountKernel() {
   try {
@@ -78,7 +79,7 @@ function writeSlot(slot, m) {
   const b = slot * 5;
   view[b] = m.x;
   view[b + 1] = m.y;
-  view[b + 2] = m.side === "Blue" ? 0 : 1;
+  view[b + 2] = SIDE_CODES[m.side] ?? 1;
   view[b + 3] = m.alive ? 1 : 0;
   view[b + 4] = m.terminal ? 1 : 0;
 }
@@ -126,7 +127,7 @@ export function markMissileDeadKernel(m) {
 export function countHostileMissilesKernel(x, y, radiusM, friendlySide, terminalOnly) {
   if (!service || disabled || !view) return null;
   if (liveCount === 0) return 0;
-  const friendlyCode = friendlySide === "Blue" ? 0 : 1;
+  const friendlyCode = SIDE_CODES[friendlySide] ?? 1;
   return service.exports.gk_count_hostile(0, liveCount, x, y, radiusM, friendlyCode, terminalOnly ? 1 : 0);
 }
 

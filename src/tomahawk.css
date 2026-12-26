@@ -23,6 +23,7 @@
   --accent: #e8eaec;
   --blue: #3568c4;
   --red: #b84343;
+  --green: #3f8f4f;
   --amber: #c4c8cc;
   --good: #d8dce0;
   --danger: #c45a5a;
@@ -437,10 +438,13 @@ select:focus-visible {
 .mini-meter i { display: block; height: 100%; background: currentColor; }
 .force-summary.blue { color: var(--blue); }
 .force-summary.red { color: var(--red); }
+.force-summary.green { color: var(--green); }
 .force-summary.blue .summary-stat b,
-.force-summary.red .summary-stat b { color: var(--text); }
+.force-summary.red .summary-stat b,
+.force-summary.green .summary-stat b { color: var(--text); }
 .force-summary.blue .force-side b { color: var(--blue); }
 .force-summary.red .force-side b { color: var(--red); }
+.force-summary.green .force-side b { color: var(--green); }
 .battle-overview.collapsed .summary-stat:not(.units) { display: none; }
 .battle-overview.collapsed .force-summary { grid-template-columns: auto auto; }
 
@@ -1094,6 +1098,7 @@ kbd {
   border-radius: 50%;
 }
 .placement-chip.red .side-dot { background: var(--red); }
+.placement-chip.green .side-dot { background: #3f8f4f; }
 .placement-chip b { font-size: 12px; font-weight: 650; }
 .placement-chip b,
 .placement-chip small { white-space: nowrap; }
@@ -1447,7 +1452,18 @@ kbd {
   cursor: pointer;
   transition: opacity 180ms var(--ease-out), background 180ms var(--ease-out);
 }
-.equipment-side-red { left: 50%; }
+/* Third faction: a full-width bottom band under the classic blue/red halves —
+   existing muscle memory for two-faction deployment is untouched, and the
+   green band reads as its own affordance. */
+.equipment-side-green {
+  left: 0;
+  width: 100%;
+  top: auto;
+  bottom: 0;
+  height: 22%;
+}
+.equipment-side-green:hover,
+.equipment-side-green:focus-visible { background: rgba(63, 143, 79, .3); }
 .equipment-side-hit:hover,
 .equipment-side-hit:focus-visible { opacity: 1; outline: 0; }
 .equipment-side-blue:hover,

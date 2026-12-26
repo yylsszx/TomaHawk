@@ -2,7 +2,7 @@
 // export, setup-mode editing (place/duplicate/delete/clear), and the run/setup
 // gating predicates.
 
-import { NM, KNOT, SHIP_SPEED_MULTIPLIER, SIDE, SCENARIO_MODE, FLEET_ROLE } from "./constants.js";
+import { NM, KNOT, SHIP_SPEED_MULTIPLIER, SIDE, SCENARIO_MODE, FLEET_ROLE, ALL_SIDES } from "./constants.js";
 import { clamp, Rng } from "./math.js";
 import {
   SHIP_CLASSES,
@@ -69,10 +69,14 @@ export function shipWaterClearanceM(ship) {
 }
 
 function waterAnchor(side) {
-  return {
-    x: side === SIDE.BLUE ? -20 * NM : 20 * NM,
-    y: 0
-  };
+  // Side-indexed fleet seats so a third (or nth) faction seats clear of the
+  // first two; Blue/Red positions are unchanged.
+  const index = Math.max(0, ALL_SIDES.indexOf(side));
+  return [
+    { x: -20 * NM, y: 0 },
+    { x: 20 * NM, y: 0 },
+    { x: 0, y: 20 * NM }
+  ][Math.min(index, 2)];
 }
 
 function formationOffset(index) {
@@ -123,7 +127,7 @@ function findNearestOpenWater(sim, point, ship) {
 
 function assignFleetWaterPositions(sim, ships) {
   const occupied = [];
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
+  for (const side of ALL_SIDES) {
     const sideShips = ships
       // Only sea units are seated into open water. Fixed ground emplacements,
       // airfields, and air units keep their placed position.
@@ -635,13 +639,11 @@ export function clearSide(sim, side) {
 }
 
 export function canRunScenario(sim) {
-  let blueAlive = false;
-  let redAlive = false;
+  const sidesAlive = new Set();
   for (const ship of sim.ships) {
     if (!ship.alive) continue;
-    if (ship.side === SIDE.BLUE) blueAlive = true;
-    else if (ship.side === SIDE.RED) redAlive = true;
-    if (blueAlive && redAlive) return true;
+    sidesAlive.add(ship.side);
+    if (sidesAlive.size >= 2) return true;
   }
   return false;
 }

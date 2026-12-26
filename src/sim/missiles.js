@@ -617,13 +617,17 @@ export function battleSummaryCounts(sim) {
     && sim.missiles.length === indexedMissiles.length
     ? indexedMissiles
     : sim?.missiles ?? [];
+  // Multi-faction buckets: every known side gets a tally (Green arrives with
+  // the third faction; unknown sides in a save file are ignored as before).
   const shipTotals = {
     Blue: { ships: 0, hp: 0, maxHp: 0 },
-    Red: { ships: 0, hp: 0, maxHp: 0 }
+    Red: { ships: 0, hp: 0, maxHp: 0 },
+    Green: { ships: 0, hp: 0, maxHp: 0 }
   };
   const missileTotals = {
     Blue: { anti_ship: 0, anti_air: 0 },
-    Red: { anti_ship: 0, anti_air: 0 }
+    Red: { anti_ship: 0, anti_air: 0 },
+    Green: { anti_ship: 0, anti_air: 0 }
   };
   for (const ship of ships) {
     if (!ship) continue;
@@ -645,13 +649,18 @@ export function battleSummaryCounts(sim) {
   return {
     redShips: shipTotals.Red.ships,
     blueShips: shipTotals.Blue.ships,
+    greenShips: shipTotals.Green.ships,
     redHp: shipTotals.Red.hp,
     redHpMax: shipTotals.Red.maxHp,
     blueHp: shipTotals.Blue.hp,
     blueHpMax: shipTotals.Blue.maxHp,
+    greenHp: shipTotals.Green.hp,
+    greenHpMax: shipTotals.Green.maxHp,
     redAntiShip: missileTotals.Red.anti_ship,
     redAntiAir: missileTotals.Red.anti_air,
     blueAntiShip: missileTotals.Blue.anti_ship,
-    blueAntiAir: missileTotals.Blue.anti_air
+    blueAntiAir: missileTotals.Blue.anti_air,
+    greenAntiShip: missileTotals.Green.anti_ship,
+    greenAntiAir: missileTotals.Green.anti_air
   };
 }

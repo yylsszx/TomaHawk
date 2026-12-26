@@ -494,6 +494,10 @@ small,
   color: var(--red);
 }
 
+.inventory-row.green span {
+  color: var(--green);
+}
+
 .inventory-row.sunk span:first-child {
   color: #8c969b;
 }
@@ -686,6 +690,10 @@ small,
 
 .agg-meter.red i {
   background: var(--red);
+}
+
+.agg-meter.green i {
+  background: var(--green);
 }
 
 .tool:disabled,

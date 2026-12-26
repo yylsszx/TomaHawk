@@ -11,6 +11,7 @@ import {
   aliveAircraftCount, squadronSize, missileCanTarget, missileHasSurfaceTarget
 } from "../sim.js";
 import { t } from "./lang.js";
+import { ALL_SIDES } from "../sim/constants.js";
 
 // A ground emplacement is a fixed, land-based unit; it gets its own inventory
 // sub-table (different columns) and glyph rather than the naval ship layout.
@@ -51,12 +52,38 @@ export function weaponColumns(navalUnits) {
 // --- colors ----------------------------------------------------------------
 
 // Deep force colors for monochrome sandbox: saturated only for side identity.
+// Multi-faction: the third (Green) faction carries its own deep tone; Blue and
+// Red values are unchanged.
+const SIDE_COLORS = new Map([
+  [SIDE.BLUE, "#2d579f"],
+  [SIDE.RED, "#9f3838"],
+  [SIDE.GREEN, "#3f8f4f"]
+]);
+const SIDE_SOFT_COLORS = new Map([
+  [SIDE.BLUE, "rgba(45,87,159,.16)"],
+  [SIDE.RED, "rgba(159,56,56,.14)"],
+  [SIDE.GREEN, "rgba(63,143,79,.16)"]
+]);
+// CSS-facing side identity: "blue" / "red" / "green" class prefixes.
+export function sidePrefix(side) {
+  return side === SIDE.GREEN ? "green" : side === SIDE.BLUE ? "blue" : "red";
+}
+// Symbol letter + Chinese label per side.
+export function sideLabelLetter(side) {
+  return side === SIDE.GREEN ? "G" : side === SIDE.BLUE ? "B" : "R";
+}
+export const SIDE_ZH = new Map([
+  [SIDE.BLUE, "蓝"],
+  [SIDE.RED, "红"],
+  [SIDE.GREEN, "绿"]
+]);
+
 export function sideColor(side) {
-  return side === SIDE.BLUE ? "#2d579f" : "#9f3838";
+  return SIDE_COLORS.get(side) ?? "#9f3838";
 }
 
 export function sideSoftColor(side) {
-  return side === SIDE.BLUE ? "rgba(45,87,159,.16)" : "rgba(159,56,56,.14)";
+  return SIDE_SOFT_COLORS.get(side) ?? "rgba(159,56,56,.14)";
 }
 
 // --- camera / viewport transforms ------------------------------------------
@@ -238,13 +265,14 @@ export function commandPosture(sim, side) {
 // --- panel HTML builders ---------------------------------------------------
 
 export function postureBar(side, posture) {
-  const label = side === SIDE.BLUE ? "B" : "R";
+  const label = sideLabelLetter(side);
+  const prefix = sidePrefix(side);
   const pct = Math.round(posture.aggression * 100);
   const agg = t('status.agg');
   return `
-    <span class="${side === SIDE.BLUE ? "blue" : "red"} posture-chip">
+    <span class="${prefix} posture-chip">
       ${label} ${agg}
-      <span class="agg-meter ${side === SIDE.BLUE ? "blue" : "red"}"><i style="width:${pct}%"></i></span>
+      <span class="agg-meter ${prefix}"><i style="width:${pct}%"></i></span>
       <b>${pct}%</b>
     </span>
   `;
@@ -283,8 +311,8 @@ export function battleStatusState(sim, counts = null) {
   const c = counts ?? battleSummaryCounts(sim);
   const intercepts = interceptionStats(sim);
   const state = {};
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
-    const prefix = side === SIDE.BLUE ? "blue" : "red";
+  for (const side of ALL_SIDES) {
+    const prefix = sidePrefix(side);
     const posture = commandPosture(sim, side);
     const ships = c[`${prefix}Ships`];
     const hp = c[`${prefix}Hp`];
@@ -295,8 +323,10 @@ export function battleStatusState(sim, counts = null) {
     // until the first unit exists and supplies a real denominator.
     const hpPct = hpMax ? Math.round(hp / hpMax * 100) : 100;
     const offensePct = Math.round((posture.aggression ?? 0.5) * 100);
-    const enemySide = side === SIDE.BLUE ? SIDE.RED : SIDE.BLUE;
-    const enemyOffensive = intercepts[enemySide]?.launched ?? 0;
+    // Multi-faction: enemy missile pressure sums EVERY other side alive.
+    const enemyOffensive = ALL_SIDES
+      .filter((other) => other !== side)
+      .reduce((sum, other) => sum + (intercepts[other]?.launched ?? 0), 0);
     const interceptionRate = enemyOffensive
       ? Math.min(100, Math.round((intercepts[side]?.intercepted ?? 0) / enemyOffensive * 100))
       : 0;
@@ -315,8 +345,11 @@ export function battleStatusState(sim, counts = null) {
 export function renderBattleStatus(sim, counts = null) {
   const state = battleStatusState(sim, counts);
   const force = (side, label) => {
-    const prefix = side === SIDE.BLUE ? "blue" : "red";
+    const prefix = sidePrefix(side);
     const values = state[prefix];
+    // A side with no units ever fielded (e.g. no Green force deployed in a
+    // classic two-faction battle) renders no strip.
+    if (!values || !sim?.ships?.some((s) => s?.side === side)) return "";
     const stat = (className, name, value, pct = null) => `<span class="summary-stat ${className}">
       <small>${Array.isArray(name) ? name.map((line) => `<span>${line}</span>`).join("") : name}</small><b>${value}</b>${pct == null ? "" : `<span class="mini-meter"><i style="width:${pct}%"></i></span>`}
     </span>`;
@@ -330,7 +363,11 @@ export function renderBattleStatus(sim, counts = null) {
       ${stat("offense", "攻势", values.offense.value, values.offense.pct)}
     </div>`;
   };
-  return `${force(SIDE.BLUE, "蓝")}${force(SIDE.RED, "红")}`;
+  // Only sides with something to show render a strip (a two-side battle is
+  // unchanged; a Green force adds its strip beside the classic two).
+  return ALL_SIDES
+    .map((side) => force(side, SIDE_ZH.get(side) ?? side))
+    .join("");
 }
 
 // Column header for an inventory sub-table. Naval ("sea") and ground tables
@@ -401,7 +438,7 @@ export function inventoryRowHtml(ship, selected = false, columns = VANILLA_COLUM
   const state = inventoryRowState(ship);
   const name = unitListName(ship, displayNumber);
   return `
-      <button class="inventory-row naval ${ship.side === SIDE.BLUE ? "blue" : "red"} ${ship.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(ship.id)}">
+      <button class="inventory-row naval ${sidePrefix(ship.side)} ${ship.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(ship.id)}">
         <span class="inventory-unit"><span class="inventory-info" data-info-ship="${escapeHtml(ship.id)}" role="button" tabindex="0" aria-label="查看单位详细信息">${INFO_ICON}</span><strong>${escapeHtml(name)}</strong></span>
         <span class="inventory-cell"><b><i data-inventory-hp style="color:${state.hpColor}">${state.hp}</i><i data-inventory-hp-cap class="inventory-denominator inventory-hp-denominator">/${state.hpMax}</i></b></span>
         <span class="inventory-cell"><b><i data-inventory-vls style="color:${state.vlsColor}">${state.vls}</i><i data-inventory-vls-cap class="inventory-denominator">/${state.vlsCap}</i></b></span>
@@ -485,7 +522,7 @@ export function groundRowHtml(unit, selected = false, displayNumber = null) {
   const rdr = Math.round((unit.radarRangeM ?? 0) / NM);
   const name = unitListName(unit, displayNumber);
   return `
-      <button class="inventory-row ground ${unit.side === SIDE.BLUE ? "blue" : "red"} ${unit.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(unit.id)}">
+      <button class="inventory-row ground ${sidePrefix(unit.side)} ${unit.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(unit.id)}">
         <span class="inventory-unit"><span class="inventory-info" data-info-ship="${escapeHtml(unit.id)}" role="button" tabindex="0" aria-label="查看单位详细信息">${INFO_ICON}</span><strong>${escapeHtml(name)}</strong></span>
         <span class="inventory-cell"><b><i data-inventory-hp style="color:${state.hpColor}">${state.hp}</i><i data-inventory-hp-cap class="inventory-denominator inventory-hp-denominator">/${state.hpMax}</i></b></span>
         <span class="inventory-cell"><b class="inventory-neutral">${rdr}</b></span>
@@ -504,7 +541,7 @@ export function airRowHtml(unit, selected = false, displayNumber = null) {
   const state = inventoryRowState(unit);
   const name = unitListName(unit, displayNumber);
   return `
-      <button class="inventory-row ground air ${unit.side === SIDE.BLUE ? "blue" : "red"} ${unit.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(unit.id)}">
+      <button class="inventory-row ground air ${sidePrefix(unit.side)} ${unit.alive ? "" : "sunk"} ${selected ? "selected" : ""}" data-select-ship="${escapeHtml(unit.id)}">
         <span class="inventory-unit"><span class="inventory-info" data-info-ship="${escapeHtml(unit.id)}" role="button" tabindex="0" aria-label="查看单位详细信息">${INFO_ICON}</span><strong>${escapeHtml(name)}</strong></span>
         <span class="inventory-cell"><b><i data-inventory-hp style="color:${state.hpColor}">${state.hp}</i><i data-inventory-hp-cap class="inventory-denominator inventory-hp-denominator">/${state.hpMax}</i></b></span>
         <span class="inventory-cell"><b class="inventory-neutral" data-inventory-altitude>${state.altitudeKm.toFixed(1)} km</b></span>
@@ -617,7 +654,7 @@ export function inventoryHtml(orderedShips, isSelected = () => false) {
   // sub-tables stay aligned and a deployed custom weapon shows everywhere.
   const columns = weaponColumns(orderedShips.filter((unit) => !isGroundUnit(unit) && !isAirUnit(unit)));
   let factionEmitted = false;
-  for (const side of [SIDE.BLUE, SIDE.RED]) {
+  for (const side of ALL_SIDES) {
     const sideUnits = orderedShips.filter((unit) => unit.side === side);
     if (!sideUnits.length) continue;
     if (factionEmitted) out.push(inventoryDividerHtml());

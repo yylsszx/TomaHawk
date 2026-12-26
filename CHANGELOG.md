@@ -4,6 +4,17 @@ All notable changes to this repository will be documented in this file.
 
 ## Unreleased
 
+### Added — The Green faction (three-way battles)
+
+- **A third faction joins the fight.** The simulation is side-agnostic end to end — hostility is "different side", track sharing is per-side, the win check is last-side-standing — so a Green force (SIDE.GREEN, north-anchored bearings) deploys from the equipment library's new green half-band, fights both classic neighbours at once, gets its own live battle-overview strip, inventory colour and event translations (绿方控制战场…). Two-side battles are byte-identical to before the change (same-battle event-stream A/B pinned: `6f3d…` digest equal). `tests/multi-faction.test.mjs` covers mutual detection, cross-fire, per-side tallies, the last-side-standing win, save round-trip and Red-vs-Green-only runs.
+- The equipment card grows a green deploy band (bottom strip) rather than breaking the classic blue/red halves' muscle memory; the status panel rebuilds its strips when the side set changes mid-battle.
+
+### Fixed — CAP stacking and battle tempo (the epic-battle pass)
+
+- Aircraft no longer stack: every squadron of a side stationed its CAP at the SAME point — converge, arrive, clear waypoint, re-station, visibly circling on one spot (late-window pairwise separation measured **0 NM** on the pre-fix code; **7.2 NM** after). Each squadron now fans out on its own bearing/ring from a deterministic slot.
+- The offensive pipeline no longer starves: `offensiveWaveHold` parked ceil(desired×0.33) (cap 4) missiles per target airborne and sat on a full magazine while they flew for minutes — an 8v8 DDG peer fight launched **12 ASCMs in 600 sim-seconds with magazines ~90% full**. The hold now tracks the raid's half-depth bounded by the side's live shooter count (a fleet of eight stacks eight waves; a lone submarine keeps one salvo's worth of tubes wet — the magazine-dump regression the ASW test locks). Measured: offensive expenditure 12 → **56**, kills 4 → 6 in the same fight.
+- Doctrine tempo: fleet aggression baseline 0.50→0.60 with faster posture swing, unit aggression 0.65→0.80, standoff 70→45 NM, desired leakers 2→3, raid saturation 6→9, reserve 0.35→0.20, conserve 0.25→0.15; closure to release range at 92% flank; SHIP_SPEED_MULTIPLIER 1.0→1.5 (theater closes in minutes, not sim-hours; kinematics test updated with the rationale).
+
 ### Added — WASM missile saturation count kernel
 
 - **`src/engine/count-kernel.wat` → `src/wasm/count-kernel.wasm`** (239 bytes, built by `npm run wasm:count`): the per-tick missile saturation counts (interceptor concurrency, CIWS terminal-bubble density) are served by a hand-authored WebAssembly module over an incrementally-synced lane buffer, replacing the per-tick `buildMissileGrid` Map/bucket churn. The buffer stays live at the exact mutation points (per-missile refresh at the end of each loop iteration, deaths through the single `deactivateMissile` chokepoint), reproducing the old grid's live-read semantics exactly; queries are zero-sync native scans. **Bit-identity is proven by the whole-sim A/B test** (`tests/kernel-ab.test.mjs`): the same 900-tick dense battle with the WASM path and with the JS grid path produces byte-identical event streams, identical serialized end state and identical RNG draws, plus 30 randomized-layout lane-level differentials. A `TOMAHAWK_NO_COUNT_KERNEL=1` kill switch and the untouched JS grid walk remain as fallbacks.

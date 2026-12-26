@@ -1,4 +1,4 @@
-import { KNOT, NM, SCENARIO_MODE, SIDE } from "./constants.js";
+import { KNOT, NM, SCENARIO_MODE, SIDE, SIDE_BEARING } from "./constants.js";
 import { angleTo, clamp, distance } from "./math.js";
 import { iterateTracksForShip, trackForShip } from "./sensors.js";
 
@@ -52,7 +52,7 @@ export function decideSubmarine(sim, ship) {
     ship.desiredSpeed = Math.min(ship.cruiseSpeed, 8 * KNOT);
     if (!ship.waypoint) {
       const bearing = sim.fleetCommand?.get(ship.side)?.axis
-        ?? (ship.side === SIDE.BLUE ? 0 : Math.PI);
+        ?? (SIDE_BEARING[ship.side] ?? 0);
       ship.waypoint = {
         x: ship.x + Math.cos(bearing) * 12 * NM,
         y: ship.y + Math.sin(bearing) * 12 * NM
