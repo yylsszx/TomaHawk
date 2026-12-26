@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Trained output-layer bias deltas for the per-unit neural networks (src/sim/neural.js), produced by the offline evolutionary trainer (scripts/train-neural.mjs). The 'default' row applies to any hull without its own row. All-zero deltas are neutral: every head sits at 0.5 and doctrine formulas reproduce their legacy constants exactly.",
+  "biases": {
+    "default": [
+      1.5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}

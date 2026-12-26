@@ -30,7 +30,7 @@ import {
   weaponRangeEntries
 } from "./sim.js";
 import { PerfRecorder, BattleLogger } from "./sim/debug.js";
-import { kernelActive, mirrorScenarioToKernel, readKernelTelemetry } from "./engine/kernel-bridge.js";
+
 import {
   sideColor,
   sideSoftColor,
@@ -1767,12 +1767,10 @@ function tick(now) {
       }
       const t0 = performance.now();
       stepSim(sim, SIM_STEP_S);
-      // Mirror the tick into the Rust kernel (one scenario snapshot + kernel
-      // ticks per decision second) and pull the neural telemetry back onto the
-      // ship objects. Failure is silent: pure-JS mode is a valid fallback.
-      if (kernelActive() && mirrorScenarioToKernel(sim)) {
-        readKernelTelemetry(sim, SIM_STEP_S);
-      }
+      // Neural telemetry now flows from the JS per-unit neural layer itself
+      // (step.js updateNeuralLayer sets ship._nnTelemetry from the same brains
+      // that drive doctrine). The Rust kernel mirror is no longer needed in
+      // the frame loop for telemetry.
       steppedThisFrame = true;
       markCanvasDirty();
       if (debugRunActive) {

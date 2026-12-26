@@ -25,6 +25,7 @@ import {
   updateMissileLanesKernel,
   markMissileDeadKernel
 } from "../engine/kernel-combat.js";
+import { nnHead, NN_OUTPUT_INDEX } from "./neural.js";
 import {
   forceTrack,
   inSector,
@@ -1756,8 +1757,11 @@ function planOffensiveFires(sim) {
     const allocateFrom = (shooterList, maxCommitsFor) => {
       for (const shooter of shooterList) {
         if (sim.time < shooter.reactionAvailableAt) continue;
+        // Neural aggression head, bounded: the unit's brain nudges its own
+        // fire-planning aggression within +/-0.08 (neutral 0.5 -> no change).
         const shooterAggression = clamp(
-          0.25 * (shooter.doctrine?.aggression ?? 0.65) + 0.75 * posture.aggression,
+          0.25 * (shooter.doctrine?.aggression ?? 0.65) + 0.75 * posture.aggression
+            + (nnHead(shooter, NN_OUTPUT_INDEX.aggression) - 0.5) * 0.16,
           0.15,
           0.95
         );

@@ -8,6 +8,7 @@ import { firstLandCollisionFraction, isWaterPoint, segmentCrossesLand, terrainCo
 import { shipWaterClearanceM } from "./scenario.js";
 import { tracksForShipInto } from "./sensors.js";
 import { AIRCRAFT_TEMP_CONFIG, AIR_STATE, captureAircraftRecovery, stickToBaseDeck } from "./aircraft.js";
+import { nnHead, NN_OUTPUT_INDEX } from "./neural.js";
 
 // Shared empty list: when the per-tick missile-by-target index exists but holds
 // no bucket for a ship, that ship has nothing inbound — iterate nothing rather
@@ -363,20 +364,31 @@ export function decideShip(sim, ship) {
   if (incoming) {
     ship.desiredSpeed = ship.maxSpeed;
     const threat = incoming;
+    // Neural evasion head widens the break manoeuvre 7-9 NM (neutral = 8).
+    const evasiveM = (7 + 2 * nnHead(ship, NN_OUTPUT_INDEX.evasionUrgency)) * NM;
     setShipWaypoint(ship, {
-      x: ship.x + Math.cos(angleTo(threat, ship) + Math.PI / 2) * 8 * NM,
-      y: ship.y + Math.sin(angleTo(threat, ship) + Math.PI / 2) * 8 * NM
+      x: ship.x + Math.cos(angleTo(threat, ship) + Math.PI / 2) * evasiveM,
+      y: ship.y + Math.sin(angleTo(threat, ship) + Math.PI / 2) * evasiveM
     });
     return;
   }
   if (offensiveMissileCount(ship, false) <= 0) {
     const fallback = SIDE_RETREAT_BEARING[ship.side] ?? Math.PI;
     const retreatBearing = nearestEnemy ? angleTo(nearestEnemy, ship) : fallback;
+    // Neural modulation, bounded: a bolder brain (high aggression) opens less
+    // distance and keeps more speed; the 0.86x flank floor is preserved for
+    // every head value (neutral 0.5 reproduces 45 NM / 0.86 exactly).
+    const aggr = nnHead(ship, NN_OUTPUT_INDEX.aggression);
+    const retreatM = (33 + 24 * (1 - aggr)) * NM;
     setShipWaypoint(ship, {
-      x: ship.x + Math.cos(retreatBearing) * 45 * NM,
+      x: ship.x + Math.cos(retreatBearing) * retreatM,
       y: ship.y + Math.sin(retreatBearing) * 18 * NM
     });
-    ship.desiredSpeed = Math.max(ship.cruiseSpeed ?? 0, ship.maxSpeed * 0.86);
+    const speedBias = nnHead(ship, NN_OUTPUT_INDEX.speedBias) * 2 - 1;
+    ship.desiredSpeed = Math.max(
+      ship.cruiseSpeed ?? 0,
+      ship.maxSpeed * Math.min(1, 0.86 + 0.28 * Math.max(0, speedBias))
+    );
     return;
   }
   // Non-guide units hold formation station on the OTC when not prosecuting a
@@ -392,6 +404,31 @@ export function decideShip(sim, ship) {
   } else if (!nearestEnemy) {
     ship.desiredSpeed = ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER;
     if (!ship.waypoint) {
+      // Neural hunting: the side's comms web carries a fresh fused hostile
+      // contact (held by another unit) — an aggressive brain with a live link
+      // steers toward it instead of blind patrol. This is the interconnected
+      // behaviour the networks exist for. Neutral heads never trigger it
+      // (0.5*0.5 = 0.25 < 0.45), so the legacy patrol is the default.
+      const ctx = ship._nnCtx;
+      const shared = ctx?.sharedHostile;
+      if (shared
+        && Number.isFinite(shared.x) && Number.isFinite(shared.y)
+        && (ctx.commsHealth ?? 1) > 0.25
+        && nnHead(ship, NN_OUTPUT_INDEX.aggression) * nnHead(ship, NN_OUTPUT_INDEX.huntUrgency) > 0.45) {
+        const bearing = angleTo(ship, shared);
+        const rangeM = distance(ship, shared);
+        const closeM = Math.min(rangeM * 0.8, (10 + 10 * nnHead(ship, NN_OUTPUT_INDEX.aggression)) * NM);
+        setShipWaypoint(ship, {
+          x: ship.x + Math.cos(bearing) * closeM,
+          y: ship.y + Math.sin(bearing) * closeM
+        });
+        ship.desiredSpeed = clamp(
+          ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER,
+          ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER,
+          ship.maxSpeed
+        );
+        return;
+      }
       // Patrol toward the fleet's rough strategic bearing estimate (see
       // strategicBearingEstimate in command.js) instead of a random heading —
       // a picket with no contact still has a general sense of where the
@@ -401,8 +438,13 @@ export function decideShip(sim, ship) {
       // patrolling with zero contacts wandered aimlessly rather than
       // searching in roughly the right direction.
       const axis = sim.fleetCommand?.get(ship.side)?.axis;
-      const bearing = Number.isFinite(axis) ? axis : (SIDE_BEARING[ship.side] ?? 0);
-      setShipWaypoint(ship, { x: ship.x + Math.cos(bearing) * 9 * NM, y: ship.y + Math.sin(bearing) * 9 * NM });
+      const baseBearing = Number.isFinite(axis) ? axis : (SIDE_BEARING[ship.side] ?? 0);
+      // Neural posture bends the patrol leg (<=0.15 rad, well inside the
+      // regression-locked 50 deg bearing budget) and stretches its reach with
+      // the hunt head; neutral values reproduce the legacy bearing and 9 NM.
+      const bearing = baseBearing + (nnHead(ship, NN_OUTPUT_INDEX.posture) - 0.5) * 0.3;
+      const patrolM = (5.5 + 7 * nnHead(ship, NN_OUTPUT_INDEX.huntUrgency)) * NM;
+      setShipWaypoint(ship, { x: ship.x + Math.cos(bearing) * patrolM, y: ship.y + Math.sin(bearing) * patrolM });
     }
     return;
   }

@@ -42,6 +42,7 @@ impl SplitMix {
     }
     fn next_u32(&mut self) -> u32 {
         let mut z = self.state.wrapping_add(0x9e3779b9);
+        self.state = z; // advance the state — SplitMix draws must differ
         z = (z.wrapping_mul(0x85ebca6b)) ^ (z >> 16);
         z = z.wrapping_mul(0x85ebca6b);
         z ^= z >> 13;
