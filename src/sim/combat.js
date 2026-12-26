@@ -1512,7 +1512,19 @@ function unresolvedOffensiveWaveCount(sim, side, targetId) {
 
 function offensiveWaveHold(sim, side, targetId, desired) {
   const pending = unresolvedOffensiveWaveCount(sim, side, targetId);
-  return pending >= Math.max(1, Math.min(4, Math.ceil(desired * 0.33)));
+  // Sustained pressure: a strike missile flies for minutes, and the old hold
+  // (ceil(desired*0.33), cap 4) let a fleet park 3-4 ASCMs per target in the
+  // air and then sit on a full magazine until they resolved — battles
+  // trickled (12 offensive launches in 600 sim-seconds measured on a 8v8 DDG
+  // peer fight, magazines still ~90% full). Hold at the half-depth of the
+  // planned raid instead, with two bounds: an absolute 8-wave ceiling, and
+  // the side's live shooter count — a fleet of eight can stack eight
+  // simultaneous waves on a target, a lone submarine has one salvo's worth
+  // of tubes in the water at a time (the single-shooter magazine-dump
+  // regression this bound exists for). The hard per-target cap (desired +
+  // strategic quota, checked separately) still prevents true dumping.
+  const shooters = (sim._shipsBySide?.get(side) ?? sim.ships.filter((s) => s.alive && s.side === side)).length;
+  return pending >= Math.max(1, Math.min(8, shooters, Math.ceil(desired * 0.5)));
 }
 
 // LO stand-in release: any low-observable airframe (class flag) that still holds

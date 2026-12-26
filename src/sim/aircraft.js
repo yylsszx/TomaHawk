@@ -419,6 +419,25 @@ function holdingPatternPoint(base, ship) {
   };
 }
 
+// Per-squadron CAP station fan (see decideAircraft branch 4). The slot is the
+// squadron's position among the side's alive air units in id order — a stable,
+// deterministic assignment (no RNG): slot 0 holds the axis itself, then pairs
+// fan out ±18° per arm on staggered rings, so a multi-squadron CAP screen
+// covers a front instead of stacking on one point. Pure function of the
+// scenario's ship list; identical output for identical ship sets.
+function capStationFan(sim, ship) {
+  const own = [];
+  for (const other of sim.ships) {
+    if (other.alive && other.domain === "air" && other.side === ship.side) own.push(other.id);
+  }
+  own.sort();
+  const slot = Math.max(0, own.indexOf(ship.id));
+  const arm = Math.ceil(slot / 2);                    // 0,1,1,2,2,3,3...
+  const angle = (slot % 2 === 0 ? 1 : -1) * arm * (18 * Math.PI / 180);
+  const ring = 1 + (slot % 3) * 0.3;                 // 1.0 / 1.3 / 1.6 rings
+  return { angle, ring, slot };
+}
+
 // True when the squadron currently carries at least one round that can engage
 // the given domain (sea / ground / air). Used so anti-ground flights do not
 // lock a destroyer they can never shoot, and anti-ship flights do not lock a
@@ -912,6 +931,13 @@ export function decideAircraft(sim, ship) {
   setPhase(sim, ship, aam ? "cap" : "orbit");
   ship.targetAltitudeM = cfg.cruiseAltitudeM;
   ship.desiredSpeed = ship.cruiseSpeed ?? AIR_CRUISE_MPS;
+  // CAP station fan: every squadron of the side used to station at the SAME
+  // point off the OTC — they converged, arrived, cleared the waypoint and
+  // re-stationed the same point, visibly circling stacked on one spot. Each
+  // squadron now fans out on its own bearing and ring (a deterministic slot
+  // from the side's id-sorted air order): a CAP screen spreads ±18°..±54°
+  // around the threat axis on staggered rings instead of stacking.
+  const fan = capStationFan(sim, ship);
   // CAP / support stations re-anchor only when the computed station has moved
   // materially — micro-updates every decision tick from a wandering OTC or a
   // noisy axis read as continuous heading wobble even on a quiet patrol.
@@ -923,8 +949,8 @@ export function decideAircraft(sim, ship) {
   };
   const cmd = sim.fleetCommand?.get(ship.side);
   if (cmd?.otc?.alive && cmd.otc.domain !== "air" && Number.isFinite(cmd.axis)) {
-    const standM = aam ? cfg.capStationM : cfg.supportOrbitM;
-    const bearing = aam ? cmd.axis : cmd.axis + Math.PI; // support orbit: opposite the threat axis
+    const standM = (aam ? cfg.capStationM : cfg.supportOrbitM) * fan.ring;
+    const bearing = (aam ? cmd.axis : cmd.axis + Math.PI) + fan.angle; // support orbit: opposite the threat axis
     setStationIfMoved({
       x: cmd.otc.x + Math.cos(bearing) * standM,
       y: cmd.otc.y + Math.sin(bearing) * standM
@@ -934,8 +960,9 @@ export function decideAircraft(sim, ship) {
     // surface unit just died) — fly the SAME real threat axis fleet command
     // already computed (bearing toward the enemy's actual force, not a
     // fixed compass heading; see enemyFleetCentroid in command.js), just
-    // anchored on the aircraft itself instead of a formation guide.
-    const bearing = aam ? cmd.axis : cmd.axis + Math.PI;
+    // anchored on the aircraft itself instead of a formation guide. The same
+    // station fan applies so parallel-legged CAPs do not stack in trail.
+    const bearing = (aam ? cmd.axis : cmd.axis + Math.PI) + fan.angle;
     // Self-relative stations always advance with the jet; only re-pick when
     // the axis itself has shifted enough that the old waypoint is off-axis.
     const axisKey = Math.round(cmd.axis * 20); // ~3 deg buckets

@@ -7,7 +7,11 @@ export const KNOT = 0.514444;
 // playability is handled by the sim-rate control in the UI, not by inflating
 // the platform's physical speed. Kept exported so saved scenarios and external
 // tooling that reference the constant continue to resolve.
-export const SHIP_SPEED_MULTIPLIER = 1;
+// 1.5: surface/subsurface forces steam half again as fast so a contested
+// theater actually closes — at 1.0 a 70 NM standoff gap at 24 kt took ~3
+// sim-hours of watching nothing happen. Deterministic (a constant, applied
+// at makeShip), and missile/aircraft performance is untouched.
+export const SHIP_SPEED_MULTIPLIER = 1.5;
 export const SIDE = Object.freeze({ BLUE: "Blue", RED: "Red" });
 
 // Rules of engagement weapon-control states (AEGIS-style).

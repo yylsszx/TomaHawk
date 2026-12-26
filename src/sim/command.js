@@ -571,8 +571,13 @@ export function computeFleetCommand(sim) {
     // the moment the first ASCMs appear on the picture.
     const pressureFrac = missilePressure / Math.max(1, ships.length);
     const pressurePenalty = clamp(pressureFrac * 0.035, 0, 0.12);
+    // Baseline 0.60 (was 0.50): peer fights used to sit at parity-aggression
+    // for long stretches in measured "focus" mode — small single-target
+    // salvos while magazines trickled out. The offensive baseline is now
+    // higher, and posture can swing faster (±0.05/0.09 → ±0.06/0.12 per
+    // recomputation) so an advantage actually converts into pressure.
     const rawAggression = clamp(
-      0.50 + advantage * 0.55 - pressurePenalty,
+      0.60 + advantage * 0.55 - pressurePenalty,
       0.12,
       0.98
     );
@@ -580,7 +585,7 @@ export function computeFleetCommand(sim) {
     // (fog-adjusted) raw value so the first tick is not locked to a panic read.
     const prevAggression = prevState?.aggression ?? rawAggression;
     const aggression = clamp(
-      prevAggression + clamp(rawAggression - prevAggression, -0.05, 0.09),
+      prevAggression + clamp(rawAggression - prevAggression, -0.06, 0.12),
       0.12,
       0.98
     );

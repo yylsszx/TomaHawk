@@ -1186,11 +1186,14 @@ test("coordinated offensive planning aligns raid release times across shooters",
   assert.ok(Math.abs(readyA - readyB) <= 0.01, "ships in one raid share the same coordinated release time");
 });
 
-test("ship kinematics are realistic: 1x speed multiplier and ~31 kn flank", () => {
+test("ship kinematics are realistic: 1.5x pacing multiplier on a ~31 kn flank hull", () => {
   const sim = createScenario(60);
   const blue = sim.ships.find((s) => s.side === SIDE.BLUE);
-  assert.ok(Math.abs(blue.maxSpeed - 31 * KNOT) < 1e-6, "flank speed ~31 kn in real m/s");
-  assert.ok(blue.maxSpeed < 17, "no 5x inflation of ship speed");
+  // The 1.5x SHIP_SPEED_MULTIPLIER is the pacing change: a 31-kn hull class
+  // now steams ~46 kn so contested theaters close in minutes, not sim-hours
+  // (see constants.js). Deliberate design change, still bounded — no 5x.
+  assert.ok(Math.abs(blue.maxSpeed - 1.5 * 31 * KNOT) < 1e-6, "flank speed ~31 kn class at the 1.5x pacing multiplier");
+  assert.ok(blue.maxSpeed < 26, "no 5x inflation of ship speed");
   assert.ok(blue.cruiseSpeed <= blue.maxSpeed && blue.cruiseSpeed > 0);
   assert.ok(blue.decel >= blue.accel, "a hull backs down at least as fast as it accelerates");
 });

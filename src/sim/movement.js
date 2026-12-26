@@ -415,7 +415,10 @@ export function decideShip(sim, ship) {
     ship.desiredSpeed = 25 * KNOT * SHIP_SPEED_MULTIPLIER;
   } else if (rangeM > standoffM * 1.25) {
     setShipWaypoint(ship, { x: target.x, y: target.y });
-    ship.desiredSpeed = 24 * KNOT * SHIP_SPEED_MULTIPLIER;
+    // Press at near-flank rather than a fixed 24 kt: the closure to the
+    // weapon-release ring is the battle's opening move — at the old fixed
+    // speed a 70 NM gap took ~3 sim-hours of dead air before first fire.
+    ship.desiredSpeed = Math.min(ship.maxSpeed, ship.maxSpeed * 0.92);
   } else {
     ship.desiredSpeed = 18 * KNOT * SHIP_SPEED_MULTIPLIER;
   }

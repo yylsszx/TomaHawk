@@ -385,9 +385,15 @@ export function makeShip(side, x, y, hull = "DDG", seq = nextId++) {
     loadout,
     vlsCells: cls.vlsCells,
     tracks: new Map(),
-    doctrine: { aggression: 0.65, standoffNm: 70, defensiveRangeNm: 22, conserveWeapons: 0.25 },
+    // Doctrine defaults: the long-play passivity package. Fights previously
+    // settled into a 70 NM standoff trickle — small focus-mode salvos at max
+    // weapon range with near-total interception, no pressure for hours. The
+    // fleet now presses to 45 NM, plans deeper raids (leakers 2→3, saturation
+    // 6→9), burns the strike reserve faster (0.35→0.20) and conserves less
+    // (0.25→0.15): closer release geometry, denser salvos, decisive tempo.
+    doctrine: { aggression: 0.80, standoffNm: 45, defensiveRangeNm: 22, conserveWeapons: 0.15 },
     defenseDoctrine: { sm2EarlyTtiS: 38, essmPreferredMaxNm: 24, saturationThreshold: 3, maxAssignedInterceptors: 2 },
-    offenseDoctrine: { minimumTrackQuality: 0.32, desiredLeakers: 2, raidSaturation: 6, reserveTomahawk: 0.35 },
+    offenseDoctrine: { minimumTrackQuality: 0.32, desiredLeakers: 3, raidSaturation: 9, reserveTomahawk: 0.20 },
     roe: defaultRoe(),
     fleetRole: FLEET_ROLE.UNIT, isOTC: false,
     sectorCenter: side === SIDE.BLUE ? 0 : Math.PI, sectorHalfWidth: Math.PI, station: null,
