@@ -38,3 +38,6 @@ artifacts/
 
 # Rust kernel build artifacts (the compiled wasm ships in src/world/wasm/)
 rust/terrain-kernel/target/
+
+# Rust build output (the compiled .wasm files under src/ are what ships)
+rust/*/target/

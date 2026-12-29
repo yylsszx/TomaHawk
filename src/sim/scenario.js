@@ -259,10 +259,18 @@ export function serializeScenario(sim) {
     omittedEvents: sim.omittedEvents ?? 0,
     interceptionTotals: sim.interceptionTotals,
     interceptionCounts: sim.interceptionCounts,
-    ships: sim.ships.map((ship) => ({
-      ...ship,
-      tracks: [...ship.tracks.values()]
-    })),
+    ships: sim.ships.map((ship) => {
+      // Derived neural state is rebuilt deterministically (the brain from
+      // seed/hull/id, the context and telemetry on the next evaluation);
+      // only the live heads and the evaluation schedule travel with the save
+      // so a resumed battle keeps the exact doctrine its units were running.
+      const { _brain, _nnCtx, _nnTelemetry, _nnOut, ...rest } = ship;
+      return {
+        ...rest,
+        ...(_nnOut ? { nnOut: Array.from(_nnOut) } : {}),
+        tracks: [...ship.tracks.values()]
+      };
+    }),
     sharedTracksBySide: [...(sim.sharedTracksBySide?.entries?.() ?? [])].map(([side, tracks]) => [
       side,
       [...tracks.values()]
@@ -270,6 +278,24 @@ export function serializeScenario(sim) {
     missiles: sim.missiles,
     events: sim.events
   });
+}
+
+// Neural layer state for a restored unit: the saved heads (nnOut) come back
+// as a Float64Array that the doctrine consumers read until the next
+// evaluation; the brain, context and telemetry are derived and rebuilt, so
+// stale copies from older saves are dropped here. A malformed nnOut reads as
+// neutral (absent heads).
+function withRestoredNeuralState(unit) {
+  const { nnOut } = unit;
+  delete unit._brain;
+  delete unit._nnCtx;
+  delete unit._nnTelemetry;
+  delete unit._nnOut;
+  delete unit.nnOut;
+  if (Array.isArray(nnOut) && nnOut.length === 8 && nnOut.every(Number.isFinite)) {
+    unit._nnOut = Float64Array.from(nnOut);
+  }
+  return unit;
 }
 
 export function restoreScenario(data) {
@@ -345,7 +371,7 @@ export function restoreScenario(data) {
             ...(Number.isFinite(ship.evadeUntil) ? { evadeUntil: ship.evadeUntil } : {})
           }
         : {};
-      return {
+      const unit = {
         ...initialElectronicWarfareState(cls),
         ...initialSonarState(cls),
         ...(domain === "subsurface" ? {
@@ -456,6 +482,7 @@ export function restoreScenario(data) {
         station: ship.station || null,
         navigationWaypoint: ship.navigationWaypoint || null
       };
+      return withRestoredNeuralState(unit);
     }),
     missiles,
     events,

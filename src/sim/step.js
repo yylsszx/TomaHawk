@@ -14,7 +14,7 @@ import { decideSubmarine, updateSubmarineDepth } from "./submarines.js";
 import { updateElectronicWarfareState } from "./ew.js";
 import { planEngagements, processLaunchQueues, updateMissiles, pointDefense } from "./combat.js";
 import { missileHasSurfaceTarget, missileCanTarget, MISSILES } from "./missiles.js";
-import { evaluateUnitNeural } from "./neural.js";
+import { evaluateNeuralLayer } from "./neural.js";
 
 const FORCE_PICTURE_INTERVAL_S = 0.5;
 // Mutual magazine exhaustion: both sides spent dedicated strike + air-surface
@@ -129,7 +129,8 @@ export function stepSim(sim, dt = 0.25, { allowPaused = false } = {}) {
   // comms web, the side's fused picture) and the heads land on ship._nnOut
   // for the doctrine consumers (movement.js decideShip, combat.js fire
   // planning). Deterministic: fixed ship order, no RNG in evaluation.
-  updateNeuralLayer(sim);
+  // One batched evaluation (Rust kernel when loaded, bit-identical JS twin otherwise).
+  evaluateNeuralLayer(sim);
   for (const ship of sim.ships) {
     if (!ship.alive) continue;
     if (ship.domain === "air") decideAircraft(sim, ship);
@@ -287,15 +288,3 @@ function anyContactHeld(sim) {
   return false;
 }
 
-
-// Per-unit neural layer (src/sim/neural.js): evaluated once per decision
-// second per alive unit. Ships without a brain yet (first second) read as
-// neutral 0.5 heads, so all legacy doctrine constants hold exactly.
-function updateNeuralLayer(sim) {
-  for (const ship of sim._aliveShips ?? sim.ships) {
-    if (!ship.alive) continue;
-    if (ship._nnNextAt != null && sim.time < ship._nnNextAt) continue;
-    ship._nnNextAt = sim.time + 1;
-    evaluateUnitNeural(sim, ship);
-  }
-}

@@ -364,8 +364,10 @@ export function decideShip(sim, ship) {
   if (incoming) {
     ship.desiredSpeed = ship.maxSpeed;
     const threat = incoming;
-    // Neural evasion head widens the break manoeuvre 7-9 NM (neutral = 8).
-    const evasiveM = (7 + 2 * nnHead(ship, NN_OUTPUT_INDEX.evasionUrgency)) * NM;
+    // Neural evasion head sizes the break manoeuvre 4-12 NM (neutral = 8):
+    // an urgent brain throws a long leg clear of the terminal seeker, a calm
+    // one nudges out of the impact point and keeps its formation station.
+    const evasiveM = (4 + 8 * nnHead(ship, NN_OUTPUT_INDEX.evasionUrgency)) * NM;
     setShipWaypoint(ship, {
       x: ship.x + Math.cos(angleTo(threat, ship) + Math.PI / 2) * evasiveM,
       y: ship.y + Math.sin(angleTo(threat, ship) + Math.PI / 2) * evasiveM
@@ -400,7 +402,15 @@ export function decideShip(sim, ship) {
     ship.desiredSpeed = d > 1.5 * NM
       ? clamp(16 * KNOT * SHIP_SPEED_MULTIPLIER + d / 60, 16 * KNOT, ship.maxSpeed)
       : ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER;
-    if (!nearestEnemy) return;
+    // A hunting personality (low station-keep, high hunt urgency) leaves its
+    // station to prosecute a fresh contact the comms web carries — the
+    // autonomous behaviour the networks exist for. Neutral heads hold station.
+    if (!nearestEnemy) {
+      if (nnHead(ship, NN_OUTPUT_INDEX.stationKeep) < 0.45 && shouldHuntShared(sim, ship)) {
+        huntSharedContact(ship, ship._nnCtx.sharedHostile);
+      }
+      return;
+    }
   } else if (!nearestEnemy) {
     ship.desiredSpeed = ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER;
     if (!ship.waypoint) {
@@ -409,24 +419,9 @@ export function decideShip(sim, ship) {
       // steers toward it instead of blind patrol. This is the interconnected
       // behaviour the networks exist for. Neutral heads never trigger it
       // (0.5*0.5 = 0.25 < 0.45), so the legacy patrol is the default.
-      const ctx = ship._nnCtx;
-      const shared = ctx?.sharedHostile;
-      if (shared
-        && Number.isFinite(shared.x) && Number.isFinite(shared.y)
-        && (ctx.commsHealth ?? 1) > 0.25
-        && nnHead(ship, NN_OUTPUT_INDEX.aggression) * nnHead(ship, NN_OUTPUT_INDEX.huntUrgency) > 0.45) {
-        const bearing = angleTo(ship, shared);
-        const rangeM = distance(ship, shared);
-        const closeM = Math.min(rangeM * 0.8, (10 + 10 * nnHead(ship, NN_OUTPUT_INDEX.aggression)) * NM);
-        setShipWaypoint(ship, {
-          x: ship.x + Math.cos(bearing) * closeM,
-          y: ship.y + Math.sin(bearing) * closeM
-        });
-        ship.desiredSpeed = clamp(
-          ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER,
-          ship.cruiseSpeed ?? 16 * KNOT * SHIP_SPEED_MULTIPLIER,
-          ship.maxSpeed
-        );
+      if (nnHead(ship, NN_OUTPUT_INDEX.aggression) * nnHead(ship, NN_OUTPUT_INDEX.huntUrgency) > 0.45
+        && shouldHuntShared(sim, ship)) {
+        huntSharedContact(ship, ship._nnCtx.sharedHostile);
         return;
       }
       // Patrol toward the fleet's rough strategic bearing estimate (see
@@ -450,7 +445,12 @@ export function decideShip(sim, ship) {
   }
   const target = nearestEnemy;
   const rangeM = distance(ship, target);
-  const standoffM = ship.doctrine.standoffNm * NM;
+  // Neural stand-off: an aggressive brain fights inside the doctrine ring
+  // (0.85x) to bring every weapon to bear, a wary one outside it (1.15x).
+  // Neutral = the doctrine stand-off exactly.
+  const aggr = nnHead(ship, NN_OUTPUT_INDEX.aggression);
+  const speedBias = nnHead(ship, NN_OUTPUT_INDEX.speedBias) * 2 - 1;
+  const standoffM = ship.doctrine.standoffNm * NM * (0.85 + 0.3 * (1 - aggr));
   if (rangeM < standoffM * 0.72) {
     const away = angleTo(target, ship);
     setShipWaypoint(ship, { x: ship.x + Math.cos(away) * 12 * NM, y: ship.y + Math.sin(away) * 12 * NM });
@@ -460,8 +460,35 @@ export function decideShip(sim, ship) {
     // Press at near-flank rather than a fixed 24 kt: the closure to the
     // weapon-release ring is the battle's opening move — at the old fixed
     // speed a 70 NM gap took ~3 sim-hours of dead air before first fire.
-    ship.desiredSpeed = Math.min(ship.maxSpeed, ship.maxSpeed * 0.92);
+    // The speed-bias head brackets the press 0.80x-1.00x of flank (neutral 0.92x).
+    ship.desiredSpeed = Math.min(ship.maxSpeed, ship.maxSpeed * (0.8 + 0.12 * (speedBias + 1)));
   } else {
-    ship.desiredSpeed = 18 * KNOT * SHIP_SPEED_MULTIPLIER;
+    // In the release ring the brain sets the pace: 10-26 kt (neutral 18 kt).
+    ship.desiredSpeed = (18 + 8 * speedBias) * KNOT * SHIP_SPEED_MULTIPLIER;
   }
+}
+
+/// The side's comms web carries a fresh fused hostile contact held by another
+/// unit and this unit's link is up: the precondition for hunting a contact
+/// the unit cannot locally see (interconnected behaviour).
+function shouldHuntShared(sim, ship) {
+  const ctx = ship._nnCtx;
+  const shared = ctx?.sharedHostile;
+  return !!shared
+    && Number.isFinite(shared.x) && Number.isFinite(shared.y)
+    && (ctx.commsHealth ?? 1) > 0.25;
+}
+
+/// Steer toward the shared contact and sprint — the closer the brain's hunt
+/// urgency, the harder it runs.
+function huntSharedContact(ship, shared) {
+  const bearing = angleTo(ship, shared);
+  const rangeM = distance(ship, shared);
+  const hunt = nnHead(ship, NN_OUTPUT_INDEX.huntUrgency);
+  const closeM = Math.min(rangeM * 0.8, (10 + 10 * nnHead(ship, NN_OUTPUT_INDEX.aggression)) * NM);
+  setShipWaypoint(ship, {
+    x: ship.x + Math.cos(bearing) * closeM,
+    y: ship.y + Math.sin(bearing) * closeM
+  });
+  ship.desiredSpeed = Math.min(ship.maxSpeed, (ship.maxSpeed ?? 0) * (0.6 + 0.4 * hunt));
 }

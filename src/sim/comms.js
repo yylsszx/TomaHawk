@@ -28,34 +28,66 @@ function isRelayNode(ship) {
 /// jammers. Pure function of positions and emitter state.
 export function commsLinkHealth(sim, ship) {
   if (!ship?.alive) return 0;
+  const sx = Number.isFinite(ship.x) ? ship.x : 0;
+  const sy = Number.isFinite(ship.y) ? ship.y : 0;
   const nodes = sim._shipsBySide?.get(ship.side) ?? sim.ships.filter((s) => s.alive && s.side === ship.side);
-  let best = -1;
+  // Squared distances during the scan; the winning link's distance is
+  // recovered with one sqrt (identical ordering: distance is monotonic in
+  // its square for non-negative values).
+  let bestRatioSq = Infinity; // (dist / reach)^2 of the best link
   let sawLocal = false;
+  const localSq = (COMMS_RANGE_M / 2) * (COMMS_RANGE_M / 2);
   for (const node of nodes) {
     if (!node.alive || node.id === ship.id) continue;
-    const dx = (Number.isFinite(node.x) ? node.x : 0) - (Number.isFinite(ship.x) ? ship.x : 0);
-    const dy = (Number.isFinite(node.y) ? node.y : 0) - (Number.isFinite(ship.y) ? ship.y : 0);
-    const dist = Math.hypot(dx, dy);
+    const dx = (Number.isFinite(node.x) ? node.x : 0) - sx;
+    const dy = (Number.isFinite(node.y) ? node.y : 0) - sy;
+    const distSq = dx * dx + dy * dy;
     const reach = isRelayNode(node) ? COMMS_RELAY_RANGE_M : COMMS_RANGE_M;
-    if (dist <= reach) {
-      const quality = 1 - dist / reach;
-      if (quality > best) best = quality;
-      if (dist <= COMMS_RANGE_M / 2) sawLocal = true;
-    }
+    const reachSq = reach * reach;
+    if (distSq > reachSq) continue;
+    // quality = 1 - dist/reach is maximised by the smallest dist/reach;
+    // the ratio's square is compared (monotonic), one sqrt for the winner.
+    const ratioSq = distSq / reachSq;
+    if (ratioSq < bestRatioSq) bestRatioSq = ratioSq;
+    if (distSq <= localSq) sawLocal = true;
   }
-  if (best === -1) return 0; // off the net (a lone survivor has no one to talk to)
-  let health = sawLocal ? 1 : best;
+  if (bestRatioSq === Infinity) return 0; // off the net (a lone survivor has no one to talk to)
+  let health = sawLocal ? 1 : 1 - Math.sqrt(bestRatioSq);
   // Enemy electronic attack within jamming range erodes the link — from
-  // EVERY other side (multi-faction).
-  let jammers = 0;
-  for (const [side, list] of sim._shipsBySide ?? new Map()) {
-    if (side === ship.side) continue;
-    for (const enemy of list) {
-      if (!enemy.alive || !enemy.jammerActive) continue;
-      if (!(enemy.jammerStrength > 0) || !(enemy.jammerRangeM > 0)) continue;
-      if (Math.hypot(enemy.x - ship.x, enemy.y - ship.y) <= JAM_RANGE_M) jammers++;
-    }
+  // EVERY other side (multi-faction). The jammer list is shared for the
+  // sim-second (pure read; same answer for every unit evaluated that second).
+  const jammers = activeJammers(sim);
+  let jamCount = 0;
+  for (const enemy of jammers) {
+    if (enemy.side === ship.side) continue;
+    const dx = enemy.x - sx;
+    const dy = enemy.y - sy;
+    if (dx * dx + dy * dy <= JAM_RANGE_M * JAM_RANGE_M) jamCount++;
   }
-  if (jammers > 0) health *= 1 - Math.min(0.6, jammers * JAM_PENALTY);
+  if (jamCount > 0) health *= 1 - Math.min(0.6, jamCount * JAM_PENALTY);
   return clamp01(health);
+}
+
+const jammerCache = new WeakMap(); // sim -> { at, list }
+
+function activeJammers(sim) {
+  const key = Math.floor(sim.time);
+  let entry = jammerCache.get(sim);
+  if (!entry || entry.at !== key) {
+    const list = [];
+    if (sim._shipsBySide) {
+      for (const [side, ships] of sim._shipsBySide) {
+        for (const enemy of ships) {
+          if (enemy.alive && enemy.jammerActive && enemy.jammerStrength > 0 && enemy.jammerRangeM > 0) list.push(enemy);
+        }
+      }
+    } else {
+      for (const enemy of sim.ships) {
+        if (enemy.alive && enemy.jammerActive && enemy.jammerStrength > 0 && enemy.jammerRangeM > 0) list.push(enemy);
+      }
+    }
+    entry = { at: key, list };
+    jammerCache.set(sim, entry);
+  }
+  return entry.list;
 }

@@ -1414,9 +1414,15 @@ function planDefensiveFires(sim) {
     for (let ti = 0; ti < threats.length; ti++) {
       const { missile, track, target, score } = threats[ti];
       const need = defensiveNeedProfile(sim, side, missile, track, target);
+      // Neural caution (the threatened unit's brain) sets when a threat earns
+      // a second interceptor: a wary brain engages lower-scored threats and
+      // shoots earlier (21 s out), a confident one waits for the high-value,
+      // close-in ones. Neutral = the legacy 105 / 35 s thresholds exactly.
+      const caution = nnHead(target, NN_OUTPUT_INDEX.caution);
       const desired = Math.max(1, Math.min(formationMax + 1, Math.max(
         need.desired,
-        (score > 105 && need.tti < 35) || missile.terminal || track.quality < 0.42 ? 2 : 1
+        (score > 105 * (1.3 - 0.6 * caution) && need.tti < 35 * (0.6 + 0.8 * caution))
+          || missile.terminal || track.quality < 0.42 ? 2 : 1
       )));
       let assigned = assignedInterceptorsForThreat(sim, side, missile.id);
       if (assigned >= desired) continue;
@@ -1477,7 +1483,12 @@ function bestTrackForShip(sim, ship, target) {
   const remote = forceTrack(sim, ship.side, target.id);
   let track = null;
   if (own && own.side !== ship.side && own.quality >= idThreshold) track = own;
-  if (remote && (!track || remote.quality > track.quality)) track = remote;
+  // Neural comms trust: a brain that trusts the datalink takes a marginally
+  // worse remote track over its own (-0.1), one that does not demands the
+  // remote track outshine its local picture by +0.1. Neutral = the legacy
+  // strict comparison.
+  const distrust = (0.5 - nnHead(ship, NN_OUTPUT_INDEX.commsTrust)) * 0.2;
+  if (remote && (!track || remote.quality > track.quality + distrust)) track = remote;
   if (!track) return null;
   // TIGHT weapon-control posture demands a firmer ID and a closer commit range.
   if (roe.weaponState === WEAPON_STATE.TIGHT) {
@@ -1757,11 +1768,13 @@ function planOffensiveFires(sim) {
     const allocateFrom = (shooterList, maxCommitsFor) => {
       for (const shooter of shooterList) {
         if (sim.time < shooter.reactionAvailableAt) continue;
-        // Neural aggression head, bounded: the unit's brain nudges its own
-        // fire-planning aggression within +/-0.08 (neutral 0.5 -> no change).
+        // Neural aggression head, bounded: the unit's brain sets its own
+        // fire-planning aggression within +/-0.15 of the fleet posture
+        // (neutral 0.5 -> no change) — commit cadence, raid sizing and
+        // reserve release all key off this value.
         const shooterAggression = clamp(
           0.25 * (shooter.doctrine?.aggression ?? 0.65) + 0.75 * posture.aggression
-            + (nnHead(shooter, NN_OUTPUT_INDEX.aggression) - 0.5) * 0.16,
+            + (nnHead(shooter, NN_OUTPUT_INDEX.aggression) - 0.5) * 0.30,
           0.15,
           0.95
         );

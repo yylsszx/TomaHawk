@@ -1,0 +1,20 @@
+[package]
+name = "neural-kernel"
+version = "2.0.0"
+edition = "2021"
+description = "Per-unit neural network inference kernel for Tomahawk: the 20-64-32-8 feed-forward pass every unit runs once per decision second, compiled to WebAssembly. Bit-identical to the JavaScript twin in src/sim/neural.js."
+publish = false
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

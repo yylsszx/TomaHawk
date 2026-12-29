@@ -17,6 +17,7 @@ Use this file to route yourself to the smallest relevant part of the repository 
 - `docs/ARCHITECTURE.md` — module boundaries and rendering/sim split.
 - `docs/SIMULATION.md` — model behavior, assumptions and scope boundaries.
 - `docs/ROADMAP.md` — future ideas; not always current behavior.
+- `src/sim/neural.js`, `src/sim/neural-shape.js`, `src/sim/comms.js` — the per-unit neural layer (20→64→32→8 brains: trained skill + personality, evaluated once per decision second, heads modulate doctrine within neutral-preserving bounds). The forward pass runs in `rust/neural-kernel` → `src/wasm/neural-kernel.wasm` (`npm run wasm:neural`), loaded by `src/engine/kernel-neural.js`; `npm run train:nn` retrains, `scripts/ship-neural-weights.mjs` evaluates on held-out battles and ships.
 
 ### `src/sim/` modules (route to the smallest one)
 
@@ -172,6 +173,7 @@ change you happened to make this session**.
 | Air / carrier basing (RTB, CVN, LO stand-in) | `src/sim/aircraft.js`, `src/sim/ships.js` | `src/sim/movement.js`, `src/sim/step.js`, sim tests |
 | Terrain, maps, land/water placement, coastal navigation | `src/world/terrain.js`, `src/sim/scenario.js`, `src/sim/movement.js` | `docs/SIMULATION.md`, `src/world/map-spec.js` |
 | Performance / complexity score | `scripts/perf-harness.mjs`, `tests/performance-regressions.test.mjs` | `scripts/bench.mjs` |
+| Neural layer, brains, training | `src/sim/neural.js`, `src/sim/neural-shape.js` | `rust/neural-kernel`, `src/engine/kernel-neural.js`, `scripts/train-neural.mjs`, `tests/neural.test.mjs`, `rust/README.md` |
 | Save/load/AAR/log export | `src/sim/scenario.js`, `src/sim/events.js` | `src/app.js`, tests |
 | The tick order of operations | `src/sim/step.js` | the called modules |
 | Tactical map drawing | `src/app.js` draw functions | `src/styles.css`, `index.html` |

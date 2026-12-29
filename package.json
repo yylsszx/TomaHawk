@@ -2,7 +2,7 @@
   "name": "tomahawk",
   "version": "1.0.0",
   "private": true,
-  "description": "Tomahawk — a deterministic, local-first modern joint-warfare sandbox.",
+  "description": "Tomahawk \u2014 a deterministic, local-first modern joint-warfare sandbox.",
   "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "engines": {
@@ -23,7 +23,8 @@
     "debug:sim": "node --expose-gc scripts/sim-debug.mjs",
     "map:data": "node scripts/build-east-china-sea-map.mjs",
     "screenshot:equipment": "node scripts/screenshot-equipment.mjs",
-    "screenshot:docs": "node scripts/screenshot-docs.mjs"
+    "screenshot:docs": "node scripts/screenshot-docs.mjs",
+    "wasm:neural": "node scripts/build-neural-kernel.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.0",

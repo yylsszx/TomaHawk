@@ -43,6 +43,14 @@ The manual embeds the real sandbox page (`/sandbox`) in a same-origin iframe tha
 - `movement.js`, `aircraft.js` — ship and aircraft lifecycle.
 - `combat.js`, `missiles.js` — fire planning, flight, and defence.
 - `ships.js` — built-in and custom unit registry.
+- `neural.js`, `neural-shape.js`, `comms.js` — the per-unit neural layer: every unit carries a 20 → 64 → 32 → 8 feed-forward brain (trained skill + per-unit personality) that is evaluated once per decision second from its tactical situation and the comms web, and modulates the doctrine consumers in `movement.js` / `combat.js` within bounds that keep the legacy constants at neutral heads.
+
+## WebAssembly kernels
+
+Two hot loops run in WebAssembly, both bit-identical to a JavaScript twin that stays in the tree as the oracle and the fallback (`TOMAHAWK_NO_*` environment variables force the JS path for A/B tests):
+
+- `rust/neural-kernel` → `src/wasm/neural-kernel.wasm` (loaded by `src/engine/kernel-neural.js`): the neural forward pass for every due unit of a sim-second in one batched call; each unit's weight vector lives in its own arena slot. Rebuild with `npm run wasm:neural` (falls back to the WAT twin `src/engine/neural-kernel.wat` without the Rust toolchain).
+- `src/engine/count-kernel.wat` → `src/wasm/count-kernel.wasm` (`src/engine/kernel-combat.js`): missile saturation counts over an incrementally synced lane buffer. Rebuild with `npm run wasm:count`.
 
 UI must not bypass the public entry to change core rules. The v1 page, symbol, and tutorial work did not change save format or simulation API.
 

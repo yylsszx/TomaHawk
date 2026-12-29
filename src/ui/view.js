@@ -629,18 +629,20 @@ export function unitInfoPopoverHtml(unit, sim = null) {
   </div>`;
 }
 
-// The per-unit neural brain telemetry (rust/game-kernel + engine/kernel-bridge):
-// posture heads the network is currently driving, plus comms-web link health.
-// Hidden when the kernel is not loaded (graceful no-op in pure-JS mode).
+// The per-unit neural brain telemetry (src/sim/neural.js, evaluated by the
+// Rust inference kernel rust/neural-kernel): the doctrine heads the network
+// is currently driving, plus comms-web link health. Hidden until the unit's
+// brain has run once (first decision second).
 function neuralTelemetryHtml(unit) {
   const telemetry = unit?._nnTelemetry;
   if (!telemetry) return "";
+  // Heads order: aggression, hunt, caution, station-keep, evasion.
   const heads = telemetry.heads || [];
   const pct = (v) => Math.round((Number(v) || 0) * 100);
   const bar = (label, v) => `<i><small>${escapeHtml(label)}</small><em style="width:${pct(v)}%"></em></i>`;
-  return `<div class="nn-telemetry" title="微型神经网络姿态（Rust 内核）">
+  return `<div class="nn-telemetry" title="微型神经网络 · 20→64→32→8 · Rust 推理内核">
     <small>神经态势 · 链路 ${pct(telemetry.commsHealth)}%</small>
-    <div>${bar("进取", heads[0]?.value)}${bar("搜索", heads[1]?.value)}${bar("谨慎", heads[2]?.value)}${bar("规避", heads[5]?.value)}</div>
+    <div>${bar("进取", heads[0]?.value)}${bar("搜索", heads[1]?.value)}${bar("谨慎", heads[2]?.value)}${bar("规避", heads[4]?.value)}</div>
   </div>`;
 }
 

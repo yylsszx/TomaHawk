@@ -1,37 +1,138 @@
-// Offline evolutionary trainer for the per-unit neural networks.
+// Offline trainer for the per-unit neural networks — evolution strategies
+// over the full trained weight vector.
 //
-//   npm run train:nn           (or: node scripts/train-neural.mjs [gens] [pop])
+//   npm run train:nn -- [--gens N] [--pairs N] [--minutes M] [--sigma S]
+//                       [--lr L] [--seeds a,b] [--val-seeds a,b,c]
+//                       [--out dir] [--init-scale S] [--resume file]
 //
 // ## What is trained
-// The output-layer bias deltas (src/sim/neural.js — the `trained` row that
-// enters the head pre-activation). A genome is the "default" row: 8 deltas
-// applied to every unit's brain. Weights themselves stay seed-derived (the
-// determinism invariant); training adjusts the network's bias terms, exactly
-// what "training a bias" means.
+// Every parameter of the shared network (3,688 weights and biases of the
+// 20 -> 64 -> 32 -> 8 brain in src/sim/neural.js). A unit's brain is the
+// trained vector plus its own small personality perturbation, so the trained
+// vector is the fleet's learned skill and every unit stays unique. Battles
+// are the deterministic simulation itself; mutations come from a seeded RNG,
+// so the same run converges to the same brain.
 //
 // ## Fitness
-// Average over three fixed seeds of a headless 8v8 DDG peer battle (700
-// ticks): total damage inflicted across the theatre plus a per-kill bonus —
-// selected FOR decisive, aggressive fighting (both sides share the genome, so
-// the selection pressure is pure combat effectiveness, not side bias).
+// The trained brain (Blue) fights the reference brain (Red: no trained
+// weights, i.e. the legacy doctrine) in a symmetric mixed 8v8. Fitness is the
+// margin — damage dealt + 40 per kill, minus damage taken + 40 per loss —
+// plus a fifth of the damage dealt so that "run away and lose nothing" never
+// beats parity. Averaged over the training seeds (common random numbers: every
+// candidate fights the same battles).
 //
-// ## Determinism
-// Battles are the deterministic sim itself; mutations draw from a seeded LCG.
-// The same run always converges to the same genome. The winner is written to
-// src/sim/neural-weights.json — the shipped, trained behaviour — and only
-// replaces the neutral zeros if it actually scores better than neutral.
+// ## Optimiser
+// OpenAI-style evolution strategies: antithetic Gaussian perturbations of the
+// weight vector (+/- sigma), the gradient estimate g = mean(eps * (F+ - F-))
+// / (2 sigma), an Adam step, and a mild pull toward zero (the legacy
+// doctrine). Every --val-every generations the current vector is validated
+// on held-out seeds (and the pure-DDG layout); the best validated vector is
+// the one that ships.
+//
+// ## Output
+// --out/best.json (the best validated weight vector), --out/state.json
+// (resumable optimizer state), --out/log.txt. Nothing in src/ is touched;
+// `node scripts/ship-neural-weights.mjs --out dir` writes the shipped
+// src/sim/neural-weights.json after the held-out evaluation.
 
-import { createScenario, clearSide, placeShip, stepSim, SIDE, SCENARIO_MODE, NM } from "../src/sim.js";
-import { setTrainedBiases } from "../src/sim/neural.js";
-import { writeFile, readFile } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
+import { cpus } from "node:os";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { NN_PARAMS, NN_B3, NN_OUTPUTS } from "../src/sim/neural-shape.js";
 
-const SEEDS = [31, 77, 113];
-const TICKS = 2400;
-const GENERATIONS = Number(process.argv[2] ?? 12);
-const POPULATION = Number(process.argv[3] ?? 10);
-const GENE_BOUND = 1.5;
-const MUTATION_SIGMA = 0.22;
-const KILL_BONUS = 40;
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Accepts both `--key value` and `--key=value`.
+const args = {};
+{
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith("--")) continue;
+    const [key, inline] = argv[i].slice(2).split("=");
+    if (inline !== undefined) args[key] = inline;
+    else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith("--")) args[key] = argv[++i];
+    else args[key] = "true";
+  }
+}
+const GENS = Number(args.gens ?? 400);
+const PAIRS = Number(args.pairs ?? 16);
+const MINUTES = Number(args.minutes ?? 150);
+const SIGMA = Number(args.sigma ?? 0.08);
+const LR = Number(args.lr ?? 0.02);
+const WEIGHT_DECAY = Number(args["weight-decay"] ?? 0.002);
+const SEEDS = String(args.seeds ?? "31,77").split(",").map(Number);
+const VAL_SEEDS = String(args["val-seeds"] ?? "113,21,5").split(",").map(Number);
+const VAL_LAYOUTS = String(args["val-layouts"] ?? "mixed,ddg").split(",");
+const TICKS = Number(args.ticks ?? 2400);
+const VAL_EVERY = Number(args["val-every"] ?? 10);
+const INIT_SCALE = Number(args["init-scale"] ?? 0);
+const OUT = resolve(args.out ?? "/tmp/nn-train");
+const RESUME = args.resume ? resolve(args.resume) : null;
+mkdirSync(OUT, { recursive: true });
+
+const logPath = resolve(OUT, "log.txt");
+const log = (line) => {
+  const stamped = `${new Date().toISOString().slice(11, 19)} ${line}`;
+  console.log(stamped);
+  appendFileSync(logPath, stamped + "\n");
+};
+
+// --- worker pool ---------------------------------------------------------------
+
+const WORKERS = Math.max(1, cpus().length);
+const workers = [];
+const waiting = []; // idle worker indices
+const pending = new Map(); // id -> resolve
+let nextJobId = 1;
+
+function spawnWorker() {
+  const worker = new Worker(resolve(root, "scripts/train-neural-worker.mjs"));
+  worker.on("message", (msg) => {
+    const resolveJob = pending.get(msg.id);
+    pending.delete(msg.id);
+    workers.indexOf(worker);
+    waiting.push(workers.indexOf(worker));
+    if (msg.error) resolveJob.reject(new Error(msg.error));
+    else resolveJob.resolve(msg);
+  });
+  worker.on("error", (error) => {
+    log(`worker error: ${error?.stack ?? error}`);
+    process.exit(1);
+  });
+  workers.push(worker);
+  waiting.push(workers.length - 1);
+}
+for (let i = 0; i < WORKERS; i++) spawnWorker();
+
+function runJob(weights, seed, layout) {
+  return new Promise((resolveJob, reject) => {
+    const id = nextJobId++;
+    const w = Float64Array.from(weights);
+    pending.set(id, { resolve: resolveJob, reject });
+    const workerIndex = waiting.shift();
+    if (workerIndex === undefined) throw new Error("no idle worker");
+    workers[workerIndex].postMessage({ id, weights: w, seed, ticks: TICKS, layout }, [w.buffer]);
+  });
+}
+
+/// Run many candidates concurrently (the pool drains them as workers free up).
+async function evaluateAll(jobs) {
+  const results = new Array(jobs.length);
+  let next = 0;
+  const pump = async () => {
+    while (next < jobs.length) {
+      const index = next++;
+      const { weights, seed, layout } = jobs[index];
+      results[index] = await runJob(weights, seed, layout);
+    }
+  };
+  await Promise.all(Array.from({ length: WORKERS }, pump));
+  return results;
+}
+
+// --- seeded RNG + Gaussian -------------------------------------------------------
 
 function lcg(seed) {
   let s = seed >>> 0;
@@ -40,89 +141,205 @@ function lcg(seed) {
     return s / 4294967296;
   };
 }
+const rng = lcg(Number(args["rng-seed"] ?? 20261229));
+const gauss = () => {
+  const u1 = Math.max(1e-12, rng());
+  const u2 = rng();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+};
 
-function buildBattle(seed) {
-  // A decisive geometry: mixed 8v8 at +-60 NM / 8 NM spacing measured to
-  // produce a real damage gradient by t=600 s (kills 5-7) — the training
-  // signal. (Tighter stacks at +-42/6 NM saw everything intercepted and the
-  // fitness went flat.)
-  const sim = createScenario(seed, "openSea");
-  clearSide(sim, SIDE.BLUE);
-  clearSide(sim, SIDE.RED);
-  for (let i = 0; i < 8; i++) {
-    const y = (i - 4) * 8 * NM;
-    placeShip(sim, SIDE.BLUE, -60 * NM, y, i === 5 ? "FFG" : "DDG");
-    placeShip(sim, SIDE.RED, 60 * NM, -y, i === 5 ? "CCG" : "DDG");
+// --- optimizer state ----------------------------------------------------------------
+
+let theta, m, v, adamT, generation, best, elapsedBefore = 0;
+if (RESUME && existsSync(RESUME)) {
+  const state = JSON.parse(readFileSync(RESUME, "utf8"));
+  theta = Float64Array.from(state.theta);
+  m = Float64Array.from(state.m);
+  v = Float64Array.from(state.v);
+  adamT = state.adamT;
+  generation = state.generation;
+  best = state.best;
+  elapsedBefore = state.elapsedMs ?? 0;
+  log(`resumed from ${RESUME} at generation ${generation} (best val ${best?.fitness?.toFixed(1)})`);
+} else {
+  theta = new Float64Array(NN_PARAMS);
+  if (args["init-from"]) {
+    // Warm start from a previous run's vector (best.json / state.json).
+    const source = JSON.parse(readFileSync(resolve(args["init-from"]), "utf8"));
+    theta = Float64Array.from(source.weights ?? source.theta);
+    if (theta.length !== NN_PARAMS) throw new Error(`init-from: expected ${NN_PARAMS} weights, got ${theta.length}`);
+    log(`warm start from ${args["init-from"]} (${source.generation != null ? "generation " + source.generation : "vector"})`);
+  } else if (INIT_SCALE > 0) {
+    for (let i = 0; i < NN_PARAMS; i++) theta[i] = (rng() * 2 - 1) * INIT_SCALE;
   }
-  sim.mode = SCENARIO_MODE.RUNNING;
-  sim.paused = false;
-  return sim;
+  m = new Float64Array(NN_PARAMS);
+  v = new Float64Array(NN_PARAMS);
+  adamT = 0;
+  generation = 0;
+  best = null;
+}
+const BETA1 = 0.9;
+const BETA2 = 0.999;
+const ADAM_EPS = 1e-8;
+
+function saveState(elapsedMs) {
+  writeFileSync(resolve(OUT, "state.json"), JSON.stringify({
+    generation, adamT, elapsedMs,
+    theta: Array.from(theta), m: Array.from(m), v: Array.from(v),
+    best: best ? { fitness: best.fitness, generation: best.generation, theta: Array.from(best.theta) } : null
+  }));
 }
 
-function battleFitness(seed) {
-  const sim = buildBattle(seed);
-  for (let i = 0; i < TICKS && !sim.ended; i++) stepSim(sim, 0.25);
-  let totalDamage = 0;
-  let kills = 0;
-  for (const ship of sim.ships) {
-    totalDamage += Math.max(0, ship.damage ?? 0);
-    if (!ship.alive) kills++;
-  }
-  return totalDamage + KILL_BONUS * kills;
+function saveBest() {
+  writeFileSync(resolve(OUT, "best.json"), JSON.stringify({
+    version: 2,
+    fitness: best.fitness,
+    generation: best.generation,
+    weights: Array.from(best.theta)
+  }, null, 1));
 }
 
-function genomeFitness(genome) {
-  setTrainedBiases({ default: genome.slice() });
-  let sum = 0;
-  for (const seed of SEEDS) sum += battleFitness(seed);
-  return sum / SEEDS.length;
-}
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 
-function mutate(rng, base) {
-  // Gaussian-ish (sum of 3 uniforms), clipped to the gene bound.
-  return base.map((gene) => {
-    const u = rng() + rng() + rng() - 1.5;
-    return Math.max(-GENE_BOUND, Math.min(GENE_BOUND, gene + u * MUTATION_SIGMA));
-  });
-}
+// --- stage 1: output-bias coordinate descent ---------------------------------------------
+// The brain -> doctrine coupling is threshold-y (a hunt branch, stand-off
+// bands, interceptor thresholds), so the fitness has cliffs: random
+// perturbations of the whole weight vector at sigma >= 0.01 are almost always
+// catastrophic while sigma = 0.001 changes nothing. The output biases are the
+// network's direct lever on the heads (a bias step of s shifts its head by
+// s/4), so a cheap low-dimensional search over them finds the decisive
+// doctrine first; the evolution-strategies stage then fine-tunes every weight
+// from that point with a small sigma.
+const HEAD_NAMES = ["aggression", "speedBias", "huntUrgency", "caution", "stationKeep", "evasionUrgency", "commsTrust", "posture"];
 
-const neutral = [0, 0, 0, 0, 0, 0, 0, 0];
-const HEAD_NAMES = ["aggr", "speed", "hunt", "caution", "station", "evasion", "trust", "posture"];
-
-console.log(`training: 3-resolution coordinate descent (steps 1.5 / 0.75 / 0.375 over all 8 genes, both signs), fitness = avg of seeds ${SEEDS} (${TICKS} ticks each)\n`);
-
-// The hard-sigmoid output slope is 1/4, so a gene step of s shifts its head
-// by s/4 — coarse probes use the full gene bound to make the behavioural
-// signal visible, then refine.
-let best = { genome: neutral.slice(), fitness: genomeFitness(neutral) };
-console.log(`  neutral            fitness ${best.fitness.toFixed(1)}`);
-
-for (const step of [1.5, 0.75, 0.375]) {
-  for (let gene = 0; gene < 8; gene++) {
-    for (const sign of [1, -1]) {
-      const genome = best.genome.slice();
-      genome[gene] = Math.max(-GENE_BOUND, Math.min(GENE_BOUND, genome[gene] + sign * step));
-      if (genome[gene] === best.genome[gene]) continue;
-      const fitness = genomeFitness(genome);
-      if (fitness > best.fitness) {
-        best = { genome, fitness };
-        console.log(`  step ${step} ${HEAD_NAMES[gene]} ${sign > 0 ? "+" : "-"} -> ${fitness.toFixed(1)} * genome [${genome.map((g) => g.toFixed(2)).join(", ")}]`);
+async function biasSearch(start) {
+  const current = Float64Array.from(start);
+  const score = async (w) => {
+    const jobs = SEEDS.map((seed) => ({ weights: w, seed, layout: "mixed" }));
+    return mean((await evaluateAll(jobs)).map((r) => r.fitness));
+  };
+  let currentScore = await score(current);
+  log(`bias search: start fitness ${currentScore.toFixed(1)}`);
+  for (const step of [1.5, 0.75, 0.375, 0.1875, 0.09375]) {
+    for (let gene = 0; gene < NN_OUTPUTS; gene++) {
+      for (const sign of [1, -1]) {
+        const candidate = Float64Array.from(current);
+        const next = candidate[NN_B3 + gene] + sign * step;
+        if (Math.abs(next) > 3) continue;
+        candidate[NN_B3 + gene] = next;
+        const value = await score(candidate);
+        if (value > currentScore) {
+          currentScore = value;
+          current.set(candidate);
+          log(`  step ${step} ${HEAD_NAMES[gene]} ${sign > 0 ? "+" : "-"} -> ${value.toFixed(1)} biases [${Array.from(current.subarray(NN_B3, NN_PARAMS)).map((b) => b.toFixed(3)).join(", ")}]`);
+        }
       }
     }
   }
-  console.log(`  after step ${step}: best ${best.fitness.toFixed(1)}`);
+  log(`bias search: done, fitness ${currentScore.toFixed(1)}`);
+  return current;
 }
 
-const neutralFitness = genomeFitness(neutral);
-console.log(`\nbest fitness ${best.fitness.toFixed(1)} vs neutral ${neutralFitness.toFixed(1)} (${best.fitness >= neutralFitness ? "+" : ""}${(((best.fitness - neutralFitness) / neutralFitness) * 100).toFixed(1)}%)\n`);
+if (args["bias-search"] === "true" || args["bias-search"] === "1") {
+  theta = await biasSearch(theta);
+}
 
-const row = best.fitness > neutralFitness ? best.genome.map((g) => +g.toFixed(4)) : neutral;
-const doc = {
-  version: 1,
-  description: "Trained output-layer bias deltas for the per-unit neural networks (src/sim/neural.js), produced by the offline evolutionary trainer (scripts/train-neural.mjs). The 'default' row applies to any hull without its own row. All-zero deltas are neutral: every head sits at 0.5 and doctrine formulas reproduce their legacy constants exactly.",
-  biases: {
-    default: row
+// --- training loop ----------------------------------------------------------------------
+
+const started = Date.now();
+log(`training ${NN_PARAMS} parameters: ${PAIRS} antithetic pairs x ${SEEDS.length} seeds, sigma ${SIGMA}, lr ${LR}, ${WORKERS} workers, validation on seeds ${VAL_SEEDS} (${VAL_LAYOUTS}) every ${VAL_EVERY} generations; stop at gen ${GENS} or ${MINUTES} min`);
+
+let running = true;
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { running = false; });
+
+async function validate(current) {
+  const jobs = [];
+  for (const layout of VAL_LAYOUTS) for (const seed of VAL_SEEDS) jobs.push({ weights: current, seed, layout });
+  const results = await evaluateAll(jobs);
+  const fitness = mean(results.map((r) => r.fitness));
+  const kills = mean(results.map((r) => r.kills));
+  const losses = mean(results.map((r) => r.losses));
+  return { fitness, kills, losses };
+}
+
+while (running && generation < GENS) {
+  const elapsed = elapsedBefore + (Date.now() - started);
+  if (elapsed >= MINUTES * 60 * 1000) break;
+  const t0 = Date.now();
+  // Antithetic pairs.
+  const eps = new Array(PAIRS);
+  const jobs = [];
+  for (let i = 0; i < PAIRS; i++) {
+    const e = new Float64Array(NN_PARAMS);
+    for (let k = 0; k < NN_PARAMS; k++) e[k] = gauss();
+    eps[i] = e;
+    const plus = new Float64Array(NN_PARAMS);
+    const minus = new Float64Array(NN_PARAMS);
+    for (let k = 0; k < NN_PARAMS; k++) {
+      plus[k] = theta[k] + SIGMA * e[k];
+      minus[k] = theta[k] - SIGMA * e[k];
+    }
+    for (const seed of SEEDS) {
+      jobs.push({ weights: plus, seed, layout: "mixed", pair: i, sign: 1 });
+      jobs.push({ weights: minus, seed, layout: "mixed", pair: i, sign: -1 });
+    }
   }
-};
-await writeFile(new URL("../src/sim/neural-weights.json", import.meta.url), JSON.stringify(doc, null, 2) + "\n");
-console.log(`wrote src/sim/neural-weights.json (${best.fitness > neutralFitness ? "trained genome" : "kept neutral — training did not beat the baseline"})`);
+  const results = await evaluateAll(jobs);
+  const plusF = new Array(PAIRS).fill(0);
+  const minusF = new Array(PAIRS).fill(0);
+  for (let i = 0; i < jobs.length; i++) {
+    const { pair, sign } = jobs[i];
+    if (sign > 0) plusF[pair] += results[i].fitness / SEEDS.length;
+    else minusF[pair] += results[i].fitness / SEEDS.length;
+  }
+  // Gradient estimate and Adam step.
+  const g = new Float64Array(NN_PARAMS);
+  for (let i = 0; i < PAIRS; i++) {
+    const diff = (plusF[i] - minusF[i]) / (2 * SIGMA * PAIRS);
+    const e = eps[i];
+    for (let k = 0; k < NN_PARAMS; k++) g[k] += e[k] * diff;
+  }
+  let gNorm = 0;
+  for (let k = 0; k < NN_PARAMS; k++) gNorm += g[k] * g[k];
+  gNorm = Math.sqrt(gNorm);
+  adamT++;
+  const bc1 = 1 - Math.pow(BETA1, adamT);
+  const bc2 = 1 - Math.pow(BETA2, adamT);
+  const lr = LR * (0.5 * (1 + Math.cos(Math.PI * Math.min(1, generation / GENS))));
+  for (let k = 0; k < NN_PARAMS; k++) {
+    m[k] = BETA1 * m[k] + (1 - BETA1) * g[k];
+    v[k] = BETA2 * v[k] + (1 - BETA2) * g[k] * g[k];
+    theta[k] = theta[k] * (1 - WEIGHT_DECAY) - lr * (m[k] / bc1) / (Math.sqrt(v[k] / bc2) + ADAM_EPS);
+  }
+  generation++;
+  const meanPlus = mean(plusF);
+  const meanMinus = mean(minusF);
+  let val = "";
+  if (generation % VAL_EVERY === 0 || generation === 1) {
+    const result = await validate(theta);
+    if (!best || result.fitness > best.fitness) {
+      best = { fitness: result.fitness, kills: result.kills, losses: result.losses, generation, theta: Float64Array.from(theta) };
+      saveBest();
+      val = ` | VAL ${result.fitness.toFixed(1)} (kills ${result.kills.toFixed(1)} losses ${result.losses.toFixed(1)}) *best*`;
+    } else {
+      val = ` | VAL ${result.fitness.toFixed(1)} (kills ${result.kills.toFixed(1)} losses ${result.losses.toFixed(1)})`;
+    }
+  }
+  const thetaNorm = Math.sqrt(theta.reduce((a, b) => a + b * b, 0));
+  log(`gen ${String(generation).padStart(4)} F+ ${meanPlus.toFixed(1).padStart(7)} F- ${meanMinus.toFixed(1).padStart(7)} |g| ${gNorm.toExponential(2)} |theta| ${thetaNorm.toFixed(2)} lr ${lr.toFixed(4)} ${((Date.now() - t0) / 1000).toFixed(1)}s best ${best ? best.fitness.toFixed(1) + "@" + best.generation : "-"}${val}`);
+  if (generation % VAL_EVERY === 0) saveState(elapsedBefore + (Date.now() - started));
+}
+
+// Final validation of the last vector too (it may beat the saved best).
+if (best && generation % VAL_EVERY !== 0) {
+  const result = await validate(theta);
+  if (result.fitness > best.fitness) {
+    best = { fitness: result.fitness, kills: result.kills, losses: result.losses, generation, theta: Float64Array.from(theta) };
+    saveBest();
+  }
+  log(`final vector VAL ${result.fitness.toFixed(1)}; best ${best.fitness.toFixed(1)} @ gen ${best.generation}`);
+}
+saveState(elapsedBefore + (Date.now() - started));
+log(`done: ${generation} generations; best validated fitness ${best ? best.fitness.toFixed(1) + " (gen " + best.generation + ")" : "none"}`);
+await Promise.all(workers.map((w) => w.terminate()));
+process.exit(0);
